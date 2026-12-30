@@ -37,6 +37,10 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.audio.ChannelMixingMatrix
 import com.cupcake.scrubengine.ScrubMode
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
 
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -112,6 +116,17 @@ private data class ActionCutReference(
     val roiRight: Float = 1f, val roiBottom: Float = 1f
 )
 
+private data class ExportMotionGraphicSnapshot(
+    val composition: LottieComposition,
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val positionX: Float,
+    val positionY: Float,
+    val scale: Float,
+    val rotation: Float,
+    val opacity: Float
+)
+
 private data class ExportTextSnapshot(
     val startTimeMs: Long,
     val endTimeMs: Long,
@@ -127,7 +142,14 @@ private data class ExportTextSnapshot(
     val zoomOutDurationMs: Long,
     val zoomInMode: Int,
     val zoomOutMode: Int,
-    val autoCaptionSegment: Boolean
+    val autoCaptionSegment: Boolean,
+    val strokeWidthPx: Float,
+    val strokeColor: Int,
+    val gradientEnabled: Boolean,
+    val gradientStartColor: Int,
+    val gradientEndColor: Int,
+    val shadowRadiusPx: Float,
+    val shadowColor: Int
 )
 
 data class VideoProject(
@@ -305,6 +327,9 @@ class MainActivity : AppCompatActivity() {
     private var fontPickerClipId: String? = null
     private val textClipManager = TextClipManager()
     private val effectClipManager = EffectClipManager()
+    private val motionGraphicClips = mutableListOf<MotionGraphicClip>()
+    private val motionGraphicCompositions = mutableMapOf<String, LottieComposition>()
+    private var motionGraphicPreviewView: LottieAnimationView? = null
     private var selectedEffectClipId: String? = null
     private var effectDragUndoSaved = false
     private lateinit var effectTracksScroll: ScrollView
@@ -496,7 +521,8 @@ class MainActivity : AppCompatActivity() {
         overlayVideoClips.maxOfOrNull { it.endTimeMs } ?: 0L,
         textClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
         effectClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
-        audioClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L
+        audioClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
+        motionGraphicClips.maxOfOrNull { it.endTimeMs } ?: 0L
     )
 
     // Playlist preview dapat menggabungkan klip berurutan dari sumber yang sama.
@@ -1638,6 +1664,11 @@ class MainActivity : AppCompatActivity() {
     private var pendingLibraryCategory: String? = null
 
     private val pickFonts = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) importFontFiles(uris) }
+
+    private val pickMotionGraphicJson =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importMotionGraphicJson(uri)
+        }
 
     private val pickAudio =
         registerForActivityResult(
@@ -3158,7 +3189,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         previewFrame.addView(videoSelectionOverlay, FrameLayout.LayoutParams(-1, -1))
-        previewTextOverlay = TextView(this).apply {
+        previewTextOverlay = StyledTextView(this).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setTextColor(Color.WHITE)
@@ -8499,6 +8530,7 @@ class MainActivity : AppCompatActivity() {
                 "☆" to "Filter",
                 "◉" to "Custom Filter",
                 "☺" to "Sticker",
+                "✦" to "Motion Graphic",
                 "▤" to "LAPISAN",
                 "⚡" to "ACTION CUT"
             )
@@ -8913,6 +8945,8 @@ class MainActivity : AppCompatActivity() {
                         // atau tombol Text ditekan lagi saat kelompok Text sudah aktif.
                         if (textClipManager.clips.isEmpty() || !switchingGroup) showTextEditor()
                     }
+
+                    "Motion Graphic" -> showMotionGraphicSourceDialog()
 
                     "Overlay", "Sticker" -> {
                         if (pair.second == "Overlay") {
@@ -13342,6 +13376,13 @@ class MainActivity : AppCompatActivity() {
                             previewFrameContainer.height.coerceAtLeast(1)
                         target.rotation = item.optDouble("rotation", target.rotation.toDouble()).toFloat()
                         target.bold = item.optBoolean("bold", target.bold)
+                        target.strokeWidth = item.optDouble("strokeWidth", target.strokeWidth.toDouble()).toFloat()
+                        target.strokeColor = item.optInt("strokeColor", target.strokeColor)
+                        target.gradientEnabled = item.optBoolean("gradientEnabled", target.gradientEnabled)
+                        target.gradientStartColor = item.optInt("gradientStartColor", target.gradientStartColor)
+                        target.gradientEndColor = item.optInt("gradientEndColor", target.gradientEndColor)
+                        target.shadowRadius = item.optDouble("shadowRadius", target.shadowRadius.toDouble()).toFloat()
+                        target.shadowColor = item.optInt("shadowColor", target.shadowColor)
                         updateTextPreview()
                         saveCurrentProject()
                         presetTextPanel.visibility = View.GONE
@@ -13396,6 +13437,10 @@ class MainActivity : AppCompatActivity() {
                 put("positionYNorm", (current.positionY / height).toDouble())
                 put("rotation", current.rotation.toDouble())
                 put("bold", current.bold)
+                put("strokeWidth", current.strokeWidth); put("strokeColor", current.strokeColor)
+                put("gradientEnabled", current.gradientEnabled)
+                put("gradientStartColor", current.gradientStartColor); put("gradientEndColor", current.gradientEndColor)
+                put("shadowRadius", current.shadowRadius); put("shadowColor", current.shadowColor)
             })
             getSharedPreferences("capcake_text_presets", MODE_PRIVATE)
                 .edit().putString("items", presets.toString()).apply()
@@ -13882,9 +13927,173 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleSelectedTextStyle() {
         val clip = selectedTextClip() ?: return
-        pushUndoSnapshot(); clip.bold = !clip.bold
-        updateTextPreview(); saveCurrentProject()
-        Toast.makeText(this, if (clip.bold) "Teks tebal" else "Teks normal", Toast.LENGTH_SHORT).show()
+        val original = clip.copy()
+        var undoSaved = false
+        fun markUndo() {
+            if (!undoSaved) { pushUndoSnapshot(); undoSaved = true }
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(16, 16, 16))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(65, 65, 65))
+            }
+        }
+        root.addView(TextView(this).apply {
+            text = "GAYA TEXT"; textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(green)
+            setPadding(0, 0, 0, dp(8))
+        })
+        val preview = StyledTextView(this).apply {
+            text = clip.text; gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER; textSize = 25f
+            typeface = getLibraryTypeface(clip.fontName, clip.bold)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(29, 29, 29))
+        }
+        root.addView(preview, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(9) })
+        fun syncPreview() {
+            preview.setTextColor(clip.color)
+            preview.strokeWidthPx = clip.strokeWidth * resources.displayMetrics.density
+            preview.strokeColor = clip.strokeColor
+            preview.gradientEnabled = clip.gradientEnabled
+            preview.gradientStartColor = clip.gradientStartColor
+            preview.gradientEndColor = clip.gradientEndColor
+            preview.shadowRadiusPx = clip.shadowRadius * resources.displayMetrics.density
+            preview.shadowColorValue = clip.shadowColor
+            preview.invalidate()
+        }
+        fun preset(label: String, apply: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(39, 42, 44)); cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(70, 75, 78))
+            }
+            setOnClickListener { markUndo(); apply(); syncPreview() }
+        }
+        val presetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        }
+        listOf(
+            preset("NORMAL") {
+                clip.strokeWidth = 0f; clip.gradientEnabled = false
+                clip.shadowRadius = 3f; clip.shadowColor = Color.BLACK
+            },
+            preset("OUTLINE") {
+                clip.strokeWidth = 2.5f; clip.strokeColor = Color.BLACK
+                clip.gradientEnabled = false; clip.shadowRadius = 2f
+            },
+            preset("GRADIENT") {
+                clip.strokeWidth = 0f; clip.gradientEnabled = true
+                clip.gradientStartColor = Color.WHITE
+                clip.gradientEndColor = Color.rgb(24, 213, 138)
+                clip.shadowRadius = 3f; clip.shadowColor = Color.BLACK
+            },
+            preset("NEON") {
+                clip.strokeWidth = 1.5f; clip.strokeColor = Color.rgb(24, 213, 138)
+                clip.gradientEnabled = false
+                clip.shadowRadius = 12f; clip.shadowColor = Color.rgb(24, 213, 138)
+            }
+        ).forEachIndexed { index, button ->
+            presetRow.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                if (index > 0) marginStart = dp(5)
+            })
+        }
+        root.addView(presetRow, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
+        root.addView(CheckBox(this).apply {
+            text = "Gradient horizontal"; textSize = 12f; setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(green)
+            isChecked = clip.gradientEnabled
+            setOnCheckedChangeListener { _, checked ->
+                if (clip.gradientEnabled != checked) markUndo()
+                clip.gradientEnabled = checked
+                syncPreview()
+            }
+        })
+        fun slider(label: String, maxValue: Int, initial: Int, changed: (Int) -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            val value = TextView(this).apply {
+                text = "$label: $initial"; textSize = 11f; setTextColor(Color.WHITE)
+            }
+            row.addView(value, LinearLayout.LayoutParams(dp(105), -2))
+            row.addView(SeekBar(this).apply {
+                max = maxValue; progress = initial.coerceIn(0, maxValue)
+                progressTintList = android.content.res.ColorStateList.valueOf(green)
+                thumbTintList = android.content.res.ColorStateList.valueOf(green)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, p: Int, fromUser: Boolean) {
+                        value.text = "$label: $p"
+                        if (fromUser) markUndo()
+                        changed(p); syncPreview()
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) {}
+                })
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+            root.addView(row)
+        }
+        slider("Stroke", 12, clip.strokeWidth.toInt()) { clip.strokeWidth = it.toFloat() }
+        slider("Shadow", 20, clip.shadowRadius.toInt()) { clip.shadowRadius = it.toFloat() }
+        root.addView(CheckBox(this).apply {
+            text = "Tebal"; textSize = 12f; setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(green)
+            isChecked = clip.bold
+            setOnCheckedChangeListener { _, checked ->
+                if (clip.bold != checked) markUndo()
+                clip.bold = checked
+                preview.typeface = getLibraryTypeface(clip.fontName, clip.bold)
+                syncPreview()
+            }
+        })
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        fun action(label: String, primary: Boolean) = TextView(this).apply {
+            text = label; textSize = 12f; gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (primary) Color.BLACK else Color.LTGRAY)
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (primary) green else Color.rgb(42, 42, 42))
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+        val cancel = action("BATAL", false)
+        val apply = action("TERAPKAN", true)
+        actions.addView(cancel, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(7) })
+        actions.addView(apply, LinearLayout.LayoutParams(-2, dp(38)))
+        root.addView(actions)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(root).create()
+        dialog.setCanceledOnTouchOutside(false)
+        cancel.setOnClickListener {
+            clip.strokeWidth = original.strokeWidth; clip.strokeColor = original.strokeColor
+            clip.gradientEnabled = original.gradientEnabled
+            clip.gradientStartColor = original.gradientStartColor
+            clip.gradientEndColor = original.gradientEndColor
+            clip.shadowRadius = original.shadowRadius; clip.shadowColor = original.shadowColor
+            clip.bold = original.bold
+            if (undoSaved) undoStack.removeLastOrNull()
+            updateTextPreview(); dialog.dismiss()
+        }
+        apply.setOnClickListener {
+            updateTextPreview()
+            if (undoSaved) saveCurrentProject()
+            dialog.dismiss()
+        }
+        syncPreview()
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), -2)
+            setGravity(Gravity.BOTTOM)
+            attributes = attributes.apply { dimAmount = 0.35f }
+        }
     }
 
     private fun showTextOpacityDialog() {
@@ -14116,6 +14325,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTextPreview(force: Boolean = true) {
         if (!::previewTextOverlay.isInitialized) return
+        updateMotionGraphicPreview()
         syncAutoCaptionPositions()
 
         val position = currentTimelinePosition()
@@ -14124,7 +14334,16 @@ class MainActivity : AppCompatActivity() {
             position >= it.startTimeMs && position < it.endTimeMs
         }
         var stateKey = selected?.id?.hashCode()?.toLong() ?: 0L
-        activeClips.forEach { stateKey = stateKey * 31L + it.id.hashCode() }
+        activeClips.forEach { clip ->
+            stateKey = stateKey * 31L + clip.id.hashCode()
+            stateKey = stateKey * 31L + clip.strokeWidth.toInt()
+            stateKey = stateKey * 31L + clip.strokeColor
+            stateKey = stateKey * 31L + clip.gradientEnabled.hashCode()
+            stateKey = stateKey * 31L + clip.gradientStartColor
+            stateKey = stateKey * 31L + clip.gradientEndColor
+            stateKey = stateKey * 31L + clip.shadowRadius.toInt()
+            stateKey = stateKey * 31L + clip.shadowColor
+        }
         // Text color may depend on the active EFFECT group; include effect state
         // so a timeline edit refreshes text even when the text clips did not change.
         stateKey = stateKey * 31L + visualLayerOrder.joinToString(",").hashCode()
@@ -14154,9 +14373,22 @@ class MainActivity : AppCompatActivity() {
                 view.textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
             view.setTextColor(clip?.let { visualEffectTextColor(it.color, position) } ?: Color.WHITE)
+            (view as? StyledTextView)?.let { styled ->
+                styled.strokeWidthPx = clip?.let { it.strokeWidth * resources.displayMetrics.density } ?: 0f
+                styled.strokeColor = clip?.strokeColor ?: Color.BLACK
+                styled.gradientEnabled = clip?.gradientEnabled ?: false
+                styled.gradientStartColor = clip?.gradientStartColor ?: Color.WHITE
+                styled.gradientEndColor = clip?.gradientEndColor ?: Color.rgb(24, 213, 138)
+                styled.shadowRadiusPx = clip?.let { it.shadowRadius * resources.displayMetrics.density } ?: dp(3).toFloat()
+                styled.shadowColorValue = clip?.shadowColor ?: Color.BLACK
+            }
             val textGlow = if (clip != null) visualEffectTextGlow(position, resources.displayMetrics.density) else null
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
+                (view as? StyledTextView)?.apply {
+                    shadowRadiusPx = textGlow.first
+                    shadowColorValue = textGlow.second
+                }
             } else {
                 view.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
             }
@@ -14194,7 +14426,7 @@ class MainActivity : AppCompatActivity() {
 
         additional.forEach { clip ->
             val view = additionalTextPreviewViews.getOrPut(clip.id) {
-                TextView(this).apply {
+                StyledTextView(this).apply {
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     textSize = 32f
@@ -14225,6 +14457,192 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showMotionGraphicSourceDialog() {
+        val options = if (motionGraphicClips.isEmpty()) {
+            arrayOf("UJI DEMO LOTTIE", "IMPOR FILE JSON")
+        } else {
+            arrayOf("UJI DEMO LOTTIE", "IMPOR FILE JSON", "HAPUS MOTION GRAPHIC")
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("MOTION GRAPHIC")
+            .setItems(options) { _, which ->
+                when (options[which]) {
+                    "UJI DEMO LOTTIE" -> loadMotionGraphicDemo()
+                    "IMPOR FILE JSON" -> pickMotionGraphicJson.launch(arrayOf("application/json", "text/plain"))
+                    "HAPUS MOTION GRAPHIC" -> {
+                        motionGraphicClips.clear()
+                        motionGraphicCompositions.clear()
+                        motionGraphicPreviewView?.visibility = View.GONE
+                        updateTextPreview()
+                        saveCurrentProject()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun loadMotionGraphicDemo() {
+        runCatching {
+            val folder = File(filesDir, "motion_graphics").apply { mkdirs() }
+            val file = File(folder, "cupcake_lottie_demo.json")
+            assets.open("lottie/cupcake_lottie_demo.json").use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            loadMotionGraphicFile(file, "CUPCAKE Demo")
+        }.onFailure { showMessage("Demo Lottie gagal disiapkan: ${it.message}") }
+    }
+
+    private fun importMotionGraphicJson(uri: Uri) {
+        runCatching {
+            val folder = File(filesDir, "motion_graphics").apply { mkdirs() }
+            val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "motion.json")
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(80)
+            val file = File(folder, "${System.currentTimeMillis()}_$safeName")
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("File JSON tidak dapat dibaca.")
+            input.use { source -> file.outputStream().use { output -> source.copyTo(output) } }
+            loadMotionGraphicFile(file, safeName)
+        }.onFailure { showMessage("Impor Lottie gagal: ${it.message}") }
+    }
+
+    private fun loadMotionGraphicFile(file: File, displayName: String) {
+        motionGraphicPreviewView?.visibility = View.GONE
+        LottieCompositionFactory.fromJsonInputStream(file.inputStream(), file.absolutePath)
+            .addListener { composition ->
+                val clip = MotionGraphicClip(
+                    jsonFilePath = file.absolutePath,
+                    displayName = displayName,
+                    startTimeMs = currentTimelinePosition().coerceAtLeast(0L),
+                    durationMs = composition.duration.coerceAtLeast(500L)
+                )
+                motionGraphicClips.clear()
+                motionGraphicCompositions.clear()
+                motionGraphicClips.add(clip)
+                motionGraphicCompositions[file.absolutePath] = composition
+                updateTextPreview()
+                saveCurrentProject()
+                Toast.makeText(
+                    this,
+                    "Motion Graphic dimuat: ${(clip.durationMs / 1000f).let { String.format(Locale.US, "%.1f", it) }} dtk",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .addFailureListener { error ->
+                showMessage("JSON Lottie tidak dapat dibaca: ${error.message}")
+            }
+    }
+
+    private fun restoreMotionGraphicClips(json: String?) {
+        motionGraphicClips.clear()
+        motionGraphicCompositions.clear()
+        motionGraphicPreviewView?.visibility = View.GONE
+        if (json.isNullOrBlank()) return
+        runCatching {
+            val array = JSONArray(json)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val clip = MotionGraphicClip(
+                    id = item.optString("id"),
+                    jsonFilePath = item.optString("jsonFilePath"),
+                    displayName = item.optString("displayName", "Motion Graphic"),
+                    startTimeMs = item.optLong("startTimeMs"),
+                    durationMs = item.optLong("durationMs", 1000L).coerceAtLeast(1L),
+                    positionX = item.optDouble("positionX", 0.0).toFloat(),
+                    positionY = item.optDouble("positionY", 0.0).toFloat(),
+                    scale = item.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f),
+                    rotation = item.optDouble("rotation", 0.0).toFloat(),
+                    opacity = item.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
+                )
+                if (File(clip.jsonFilePath).isFile) {
+                    motionGraphicClips.add(clip)
+                    if (clip.jsonFilePath !in motionGraphicCompositions) {
+                        LottieCompositionFactory.fromJsonInputStream(
+                            File(clip.jsonFilePath).inputStream(), clip.jsonFilePath
+                        ).addListener { composition ->
+                            motionGraphicCompositions[clip.jsonFilePath] = composition
+                            updateMotionGraphicPreview()
+                        }.addFailureListener { error ->
+                            showMessage("Motion Graphic ${clip.displayName} gagal dimuat: ${error.message}")
+                        }
+                    }
+                }
+            }
+        }.onFailure { motionGraphicClips.clear() }
+        updateMotionGraphicPreview()
+    }
+
+    private fun updateMotionGraphicPreview() {
+        if (!::previewFrameContainer.isInitialized) return
+        val position = currentTimelinePosition().coerceAtLeast(0L)
+        val clip = motionGraphicClips.lastOrNull {
+            position >= it.startTimeMs && position < it.endTimeMs
+        }
+        val composition = clip?.let { motionGraphicCompositions[it.jsonFilePath] }
+        if (clip == null || composition == null) {
+            motionGraphicPreviewView?.visibility = View.GONE
+            return
+        }
+        val view = motionGraphicPreviewView ?: LottieAnimationView(this).apply {
+            setSafeMode(true)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { created ->
+            val selectionIndex = if (::textSelectionOverlay.isInitialized) {
+                previewFrameContainer.indexOfChild(textSelectionOverlay).coerceAtLeast(0)
+            } else {
+                previewFrameContainer.childCount
+            }
+            previewFrameContainer.addView(
+                created,
+                selectionIndex,
+                FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER)
+            )
+            motionGraphicPreviewView = created
+        }
+        if (view.composition !== composition) view.setComposition(composition)
+        val progress = ((position - clip.startTimeMs).toFloat() /
+            clip.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+        view.setProgress(progress)
+        val side = (minOf(previewFrameContainer.width, previewFrameContainer.height) * 0.55f)
+            .toInt().coerceAtLeast(dp(80))
+        val params = (view.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(side, side, Gravity.CENTER)
+        params.width = side
+        params.height = side
+        params.gravity = Gravity.CENTER
+        view.layoutParams = params
+        view.translationX = clip.positionX
+        view.translationY = clip.positionY
+        view.scaleX = clip.scale
+        view.scaleY = clip.scale
+        view.rotation = clip.rotation
+        view.alpha = clip.opacity
+        view.elevation = 0f
+        view.visibility = View.VISIBLE
+    }
+
+    private fun encodeMotionGraphicClips(): String {
+        val array = JSONArray()
+        motionGraphicClips.forEach { clip ->
+            array.put(JSONObject().apply {
+                put("id", clip.id)
+                put("jsonFilePath", clip.jsonFilePath)
+                put("displayName", clip.displayName)
+                put("startTimeMs", clip.startTimeMs)
+                put("durationMs", clip.durationMs)
+                put("positionX", clip.positionX)
+                put("positionY", clip.positionY)
+                put("scale", clip.scale)
+                put("rotation", clip.rotation)
+                put("opacity", clip.opacity)
+            })
+        }
+        return array.toString()
+    }
+
     private fun encodeTextClips(): String {
         val array = JSONArray()
         textClipManager.clips.forEach { clip ->
@@ -14235,6 +14653,10 @@ class MainActivity : AppCompatActivity() {
                 put("positionX", clip.positionX); put("positionY", clip.positionY)
                 put("scale", clip.scale); put("rotation", clip.rotation)
                 put("color", clip.color); put("opacity", clip.opacity); put("bold", clip.bold)
+                put("strokeWidth", clip.strokeWidth); put("strokeColor", clip.strokeColor)
+                put("gradientEnabled", clip.gradientEnabled)
+                put("gradientStartColor", clip.gradientStartColor); put("gradientEndColor", clip.gradientEndColor)
+                put("shadowRadius", clip.shadowRadius); put("shadowColor", clip.shadowColor)
                 put("zoomInDurationMs", clip.zoomInDurationMs); put("zoomOutDurationMs", clip.zoomOutDurationMs)
                 put("zoomInMode", clip.zoomInMode); put("zoomOutMode", clip.zoomOutMode)
                 put("autoCaptionSegment", clip.autoCaptionSegment)
@@ -14346,7 +14768,8 @@ class MainActivity : AppCompatActivity() {
     private fun encodeTextAndEffects(): String = JSONObject()
         .put("text", JSONArray(encodeTextClips()))
         .put("effects", JSONArray(encodeEffectClips()))
-        .put("overlayVideo", JSONArray(OverlayVideoCodec.encode(overlayVideoClips))).toString()
+        .put("overlayVideo", JSONArray(OverlayVideoCodec.encode(overlayVideoClips)))
+        .put("motionGraphic", JSONArray(encodeMotionGraphicClips())).toString()
 
     private fun restoreVisualLayerOrder() {
         // Urutan lapisan tersimpan terpisah dari JSON clip. Pulihkan juga saat
@@ -14369,6 +14792,7 @@ class MainActivity : AppCompatActivity() {
         if (json.isNullOrBlank()) {
             restoreTextClips(null)
             restoreEffectClips(null)
+            restoreMotionGraphicClips(null)
             overlayVideoClips.clear()
                     OverlayGopIndexCache.retainSources(emptySet())
             return
@@ -14377,10 +14801,12 @@ class MainActivity : AppCompatActivity() {
             val root = JSONObject(json)
             restoreTextClips(root.optJSONArray("text")?.toString())
             restoreEffectClips(root.optJSONArray("effects")?.toString())
+            restoreMotionGraphicClips(root.optJSONArray("motionGraphic")?.toString())
             OverlayVideoCodec.decode(root.optJSONArray("overlayVideo")?.toString(), overlayVideoClips)
         }.onFailure {
             restoreTextClips(json)
             restoreEffectClips(null)
+            restoreMotionGraphicClips(null)
             overlayVideoClips.clear()
                     OverlayGopIndexCache.retainSources(emptySet())
         }
@@ -14407,6 +14833,13 @@ class MainActivity : AppCompatActivity() {
                     color = item.optInt("color", Color.WHITE),
                     opacity = item.optDouble("opacity", 1.0).toFloat(),
                     bold = item.optBoolean("bold", true),
+                    strokeWidth = item.optDouble("strokeWidth", 0.0).toFloat().coerceIn(0f, 12f),
+                    strokeColor = item.optInt("strokeColor", Color.BLACK),
+                    gradientEnabled = item.optBoolean("gradientEnabled", false),
+                    gradientStartColor = item.optInt("gradientStartColor", Color.WHITE),
+                    gradientEndColor = item.optInt("gradientEndColor", Color.rgb(24, 213, 138)),
+                    shadowRadius = item.optDouble("shadowRadius", 3.0).toFloat().coerceIn(0f, 20f),
+                    shadowColor = item.optInt("shadowColor", Color.BLACK),
                     zoomInDurationMs = item.optLong("zoomInDurationMs", 0L).coerceAtLeast(0L),
                     zoomOutDurationMs = item.optLong("zoomOutDurationMs", 0L).coerceAtLeast(0L),
                     zoomInMode = item.optInt("zoomInMode", 0).coerceIn(0, 1),
@@ -16912,9 +17345,34 @@ class MainActivity : AppCompatActivity() {
             val overlayAudioSequences = mutableListOf<EditedMediaItemSequence>()
 
 
-            // Snapshot teks dibuat sekali dan dirender pada input transparan terpisah.
-            // Ini memungkinkan urutan TEXT relatif terhadap OVERLAY diatur compositor.
-            val textOverlayEffect: OverlayEffect? = if (textClipManager.clips.isNotEmpty()) {
+            // Lottie composition disiapkan sekali sebelum frame worker berjalan.
+            val exportMotionSnapshots = motionGraphicClips.mapNotNull { motion ->
+                val file = File(motion.jsonFilePath)
+                if (!file.isFile) return@mapNotNull null
+                val composition = motionGraphicCompositions[motion.jsonFilePath]
+                    ?: runCatching {
+                        LottieCompositionFactory.fromJsonInputStreamSync(
+                            file.inputStream(), motion.jsonFilePath
+                        ).value
+                    }.getOrNull()
+                    ?: return@mapNotNull null
+                motionGraphicCompositions[motion.jsonFilePath] = composition
+                ExportMotionGraphicSnapshot(
+                    composition = composition,
+                    startTimeMs = motion.startTimeMs,
+                    endTimeMs = motion.endTimeMs,
+                    positionX = motion.positionX,
+                    positionY = motion.positionY,
+                    scale = motion.scale,
+                    rotation = motion.rotation,
+                    opacity = motion.opacity
+                )
+            }
+
+            // Snapshot teks dan Lottie dirender bersama pada input transparan terpisah.
+            val textOverlayEffect: OverlayEffect? = if (
+                textClipManager.clips.isNotEmpty() || exportMotionSnapshots.isNotEmpty()
+            ) {
                 val exportTextSnapshot = textClipManager.clips.map { text ->
                 ExportTextSnapshot(
                 startTimeMs = text.startTimeMs,
@@ -16927,6 +17385,13 @@ class MainActivity : AppCompatActivity() {
                 positionX = text.positionX,
                 positionY = text.positionY,
                 rotation = text.rotation,
+                strokeWidthPx = text.strokeWidth * resources.displayMetrics.density,
+                strokeColor = text.strokeColor,
+                gradientEnabled = text.gradientEnabled,
+                gradientStartColor = text.gradientStartColor,
+                gradientEndColor = text.gradientEndColor,
+                shadowRadiusPx = text.shadowRadius * resources.displayMetrics.density,
+                shadowColor = text.shadowColor,
                 zoomInDurationMs = text.zoomInDurationMs,
                 zoomOutDurationMs = text.zoomOutDurationMs,
                 zoomInMode = text.zoomInMode,
@@ -16934,13 +17399,23 @@ class MainActivity : AppCompatActivity() {
                 autoCaptionSegment = text.autoCaptionSegment
                 )
                 }
-                if (exportTextSnapshot.isNotEmpty()) {
+                if (exportTextSnapshot.isNotEmpty() || exportMotionSnapshots.isNotEmpty()) {
                 val previewW = fontPickerAnchorView.width.coerceAtLeast(1).toFloat()
                 val previewH = fontPickerAnchorView.height.coerceAtLeast(1).toFloat()
                 val previewTextSize = previewTextOverlay.textSize
                 
                 
                 val overlay = object : CanvasOverlay(true) {
+                private val motionDrawables = exportMotionSnapshots.map { motion ->
+                    LottieDrawable().apply {
+                        setComposition(motion.composition)
+                        setBounds(
+                            0, 0,
+                            motion.composition.bounds.width().coerceAtLeast(1),
+                            motion.composition.bounds.height().coerceAtLeast(1)
+                        )
+                    }
+                }
                 private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
                 style = Paint.Style.FILL
@@ -16990,13 +17465,16 @@ class MainActivity : AppCompatActivity() {
                 )
                 textPaint.textSize = previewTextSize *
                 fontScale * textClip.scale.coerceIn(0.2f, 6f) * textZoom
+                val styleScale = fontScale * textClip.scale.coerceIn(0.2f, 6f) * textZoom
                 val textGlow = visualEffectTextGlow(globalMs, fontScale)
                 if (textGlow != null) {
                 textPaint.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
                 } else {
                 textPaint.setShadowLayer(
-                3f * fontScale, 1f * fontScale,
-                2f * fontScale, Color.BLACK
+                textClip.shadowRadiusPx * fontScale,
+                textClip.shadowRadiusPx * fontScale / 3f,
+                textClip.shadowRadiusPx * fontScale * 2f / 3f,
+                textClip.shadowColor
                 )
                 }
                 
@@ -17004,6 +17482,53 @@ class MainActivity : AppCompatActivity() {
                 val centerY = canvas.height / 2f + textClip.positionY * sy
                 canvas.save()
                 canvas.rotate(textClip.rotation, centerX, centerY)
+                if (textClip.strokeWidthPx > 0f) {
+                    textPaint.shader = null
+                    textPaint.style = Paint.Style.STROKE
+                    textPaint.strokeWidth = textClip.strokeWidthPx * styleScale
+                    textPaint.strokeJoin = Paint.Join.ROUND
+                    textPaint.color = textClip.strokeColor
+                    textPaint.alpha = (Color.alpha(textClip.strokeColor) *
+                        textClip.opacity.coerceIn(0f, 1f)).toInt()
+                    if (textClip.autoCaptionSegment) {
+                        val maxWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
+                        val strokePaint = android.text.TextPaint(textPaint).apply { textAlign = Paint.Align.LEFT }
+                        val strokeLayout = android.text.StaticLayout.Builder
+                            .obtain(textClip.text, 0, textClip.text.length, strokePaint, maxWidth)
+                            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                            .setIncludePad(false).setMaxLines(2)
+                            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+                        val bottom = canvas.height * 0.85f
+                        canvas.save()
+                        canvas.translate(centerX - strokeLayout.width / 2f, bottom - strokeLayout.height)
+                        strokeLayout.draw(canvas)
+                        canvas.restore()
+                    } else {
+                        val strokeLines = textClip.text.split('\n')
+                        val strokeHeight = textPaint.fontSpacing
+                        val strokeBaseline = centerY - ((strokeLines.size - 1) * strokeHeight / 2f) -
+                            (textPaint.ascent() + textPaint.descent()) / 2f
+                        strokeLines.forEachIndexed { index, line ->
+                            canvas.drawText(line, centerX, strokeBaseline + index * strokeHeight, textPaint)
+                        }
+                    }
+                    textPaint.style = Paint.Style.FILL
+                }
+                textPaint.strokeWidth = 0f
+                textPaint.color = visualEffectTextColor(textClip.color, globalMs)
+                textPaint.alpha = (Color.alpha(textClip.color) *
+                    textClip.opacity.coerceIn(0f, 1f)).toInt()
+                textPaint.shader = if (textClip.gradientEnabled) {
+                    android.graphics.LinearGradient(
+                        0f, 0f, canvas.width.toFloat(), 0f,
+                        textClip.gradientStartColor, textClip.gradientEndColor,
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                } else null
+                if (textClip.gradientEnabled) {
+                    textPaint.color = Color.WHITE
+                    textPaint.alpha = (255f * textClip.opacity.coerceIn(0f, 1f)).toInt()
+                }
                 if (textClip.autoCaptionSegment) {
                     val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                     val layoutPaint = android.text.TextPaint(textPaint).apply {
@@ -17030,7 +17555,34 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 canvas.restore()
+                textPaint.shader = null
+                textPaint.style = Paint.Style.FILL
                 textPaint.clearShadowLayer()
+                }
+
+                exportMotionSnapshots.forEachIndexed { index, motion ->
+                    if (globalMs < motion.startTimeMs || globalMs >= motion.endTimeMs) return@forEachIndexed
+                    val drawable = motionDrawables[index]
+                    val progress = ((globalMs - motion.startTimeMs).toFloat() /
+                        (motion.endTimeMs - motion.startTimeMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    drawable.setProgress(progress)
+                    drawable.setAlpha((255f * motion.opacity.coerceIn(0f, 1f)).toInt())
+                    val bounds = motion.composition.bounds
+                    val maxDimension = maxOf(bounds.width(), bounds.height()).coerceAtLeast(1)
+                    val targetSize = minOf(canvas.width, canvas.height) * 0.55f *
+                        motion.scale.coerceIn(0.1f, 4f)
+                    val fitScale = targetSize / maxDimension.toFloat()
+                    val centerX = canvas.width / 2f + motion.positionX * sx
+                    val centerY = canvas.height / 2f + motion.positionY * sy
+                    canvas.save()
+                    canvas.rotate(motion.rotation, centerX, centerY)
+                    canvas.translate(
+                        centerX - bounds.width() * fitScale / 2f,
+                        centerY - bounds.height() * fitScale / 2f
+                    )
+                    canvas.scale(fitScale, fitScale)
+                    drawable.draw(canvas)
+                    canvas.restore()
                 }
                 } catch (_: Exception) {
                 // Error gambar satu frame tidak boleh menghentikan ekspor.
