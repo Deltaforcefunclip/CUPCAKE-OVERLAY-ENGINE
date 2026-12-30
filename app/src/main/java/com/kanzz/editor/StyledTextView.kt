@@ -15,7 +15,7 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
     var gradientStartColor: Int = Color.WHITE
     var gradientEndColor: Int = Color.rgb(24, 213, 138)
     var shadowRadiusPx: Float = 3f
-    var shadowColor: Int = Color.BLACK
+    var shadowColorValue: Int = Color.BLACK
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         val fillColor = currentTextColor
@@ -40,7 +40,7 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
                 gradientStartColor, gradientEndColor, Shader.TileMode.CLAMP)
         } else null
         if (shadowRadiusPx > 0f) p.setShadowLayer(
-            shadowRadiusPx, shadowRadiusPx / 3f, shadowRadiusPx * 2f / 3f, shadowColor
+            shadowRadiusPx, shadowRadiusPx / 3f, shadowRadiusPx * 2f / 3f, shadowColorValue
         )
         else p.clearShadowLayer()
         super.onDraw(canvas)
