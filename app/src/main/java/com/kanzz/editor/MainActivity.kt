@@ -14327,6 +14327,39 @@ class MainActivity : AppCompatActivity() {
             }
             view.alpha = clip?.opacity ?: 1f
             view.typeface = clip?.let { getLibraryTypeface(it.fontName, it.bold) } ?: Typeface.DEFAULT
+            val nativeTextConfig = clip?.let { item ->
+                fun toHex(value: Int): String = "#%06X".format(0xFFFFFF and value)
+                val density = resources.displayMetrics.density
+                CupcakeText.ClipConfig(
+                    teks = item.text,
+                    font = item.fontName,
+                    durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
+                    masuk = CupcakeText.FaseConfig("none", 0.0),
+                    keseluruhan = CupcakeText.KeseluruhanConfig("none", 1.0, 0.0),
+                    keluar = CupcakeText.FaseConfig("none", 0.0),
+                    gaya = CupcakeText.GayaConfig(
+                        isi = if (item.gradientEnabled) "gradient" else "solid",
+                        warna = toHex(visualEffectTextColor(item.color, position)),
+                        warna2 = toHex(item.gradientEndColor),
+                        stroke = CupcakeText.StrokeConfig(
+                            toHex(item.strokeColor),
+                            item.strokeWidth * density
+                        )
+                    ),
+                    bayangan = CupcakeText.BayanganConfig(
+                        x = dp(1).toFloat(),
+                        y = dp(2).toFloat(),
+                        opasitas = 55f,
+                        buram = dp(3).toFloat(),
+                        warna = "#000000"
+                    ),
+                    typeface = view.typeface
+                )
+            }
+            view.setNativeEnginePreview(
+                nativeTextConfig,
+                clip?.let { (position - it.startTimeMs).coerceAtLeast(0L) / 1000.0 } ?: 0.0
+            )
             view.visibility = if (clip == null) View.GONE else View.VISIBLE
             val animatedScale = clip?.let {
                 it.scale * clipZoomScale(position - it.startTimeMs, it.durationMs, it.zoomInDurationMs, it.zoomOutDurationMs, it.zoomInMode, it.zoomOutMode)
