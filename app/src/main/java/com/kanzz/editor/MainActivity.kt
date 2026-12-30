@@ -127,7 +127,14 @@ private data class ExportTextSnapshot(
     val zoomOutDurationMs: Long,
     val zoomInMode: Int,
     val zoomOutMode: Int,
-    val autoCaptionSegment: Boolean
+    val autoCaptionSegment: Boolean,
+    val strokeWidthPx: Float,
+    val strokeColor: Int,
+    val gradientEnabled: Boolean,
+    val gradientStartColor: Int,
+    val gradientEndColor: Int,
+    val shadowRadiusPx: Float,
+    val shadowColor: Int
 )
 
 data class VideoProject(
@@ -3158,7 +3165,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         previewFrame.addView(videoSelectionOverlay, FrameLayout.LayoutParams(-1, -1))
-        previewTextOverlay = TextView(this).apply {
+        previewTextOverlay = StyledTextView(this).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setTextColor(Color.WHITE)
@@ -13342,6 +13349,13 @@ class MainActivity : AppCompatActivity() {
                             previewFrameContainer.height.coerceAtLeast(1)
                         target.rotation = item.optDouble("rotation", target.rotation.toDouble()).toFloat()
                         target.bold = item.optBoolean("bold", target.bold)
+                        target.strokeWidth = item.optDouble("strokeWidth", target.strokeWidth.toDouble()).toFloat()
+                        target.strokeColor = item.optInt("strokeColor", target.strokeColor)
+                        target.gradientEnabled = item.optBoolean("gradientEnabled", target.gradientEnabled)
+                        target.gradientStartColor = item.optInt("gradientStartColor", target.gradientStartColor)
+                        target.gradientEndColor = item.optInt("gradientEndColor", target.gradientEndColor)
+                        target.shadowRadius = item.optDouble("shadowRadius", target.shadowRadius.toDouble()).toFloat()
+                        target.shadowColor = item.optInt("shadowColor", target.shadowColor)
                         updateTextPreview()
                         saveCurrentProject()
                         presetTextPanel.visibility = View.GONE
@@ -13396,6 +13410,10 @@ class MainActivity : AppCompatActivity() {
                 put("positionYNorm", (current.positionY / height).toDouble())
                 put("rotation", current.rotation.toDouble())
                 put("bold", current.bold)
+                put("strokeWidth", current.strokeWidth); put("strokeColor", current.strokeColor)
+                put("gradientEnabled", current.gradientEnabled)
+                put("gradientStartColor", current.gradientStartColor); put("gradientEndColor", current.gradientEndColor)
+                put("shadowRadius", current.shadowRadius); put("shadowColor", current.shadowColor)
             })
             getSharedPreferences("capcake_text_presets", MODE_PRIVATE)
                 .edit().putString("items", presets.toString()).apply()
@@ -13882,9 +13900,148 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleSelectedTextStyle() {
         val clip = selectedTextClip() ?: return
-        pushUndoSnapshot(); clip.bold = !clip.bold
-        updateTextPreview(); saveCurrentProject()
-        Toast.makeText(this, if (clip.bold) "Teks tebal" else "Teks normal", Toast.LENGTH_SHORT).show()
+        val original = clip.copy()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(16, 16, 16))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(65, 65, 65))
+            }
+        }
+        root.addView(TextView(this).apply {
+            text = "GAYA TEXT"; textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(green)
+            setPadding(0, 0, 0, dp(8))
+        })
+        val preview = StyledTextView(this).apply {
+            text = clip.text; gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER; textSize = 25f
+            typeface = getLibraryTypeface(clip.fontName, clip.bold)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setBackgroundColor(Color.rgb(29, 29, 29))
+        }
+        root.addView(preview, LinearLayout.LayoutParams(-1, dp(82)).apply { bottomMargin = dp(9) })
+        fun syncPreview() {
+            preview.setTextColor(clip.color)
+            preview.strokeWidthPx = clip.strokeWidth * resources.displayMetrics.density
+            preview.strokeColor = clip.strokeColor
+            preview.gradientEnabled = clip.gradientEnabled
+            preview.gradientStartColor = clip.gradientStartColor
+            preview.gradientEndColor = clip.gradientEndColor
+            preview.shadowRadiusPx = clip.shadowRadius * resources.displayMetrics.density
+            preview.shadowColor = clip.shadowColor
+            preview.invalidate()
+        }
+        fun preset(label: String, apply: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(39, 42, 44)); cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(70, 75, 78))
+            }
+            setOnClickListener { apply(); syncPreview() }
+        }
+        val presetRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        }
+        listOf(
+            preset("NORMAL") {
+                clip.strokeWidth = 0f; clip.gradientEnabled = false
+                clip.shadowRadius = 3f; clip.shadowColor = Color.BLACK
+            },
+            preset("OUTLINE") {
+                clip.strokeWidth = 2.5f; clip.strokeColor = Color.BLACK
+                clip.gradientEnabled = false; clip.shadowRadius = 2f
+            },
+            preset("GRADIENT") {
+                clip.strokeWidth = 0f; clip.gradientEnabled = true
+                clip.gradientStartColor = Color.WHITE
+                clip.gradientEndColor = Color.rgb(24, 213, 138)
+                clip.shadowRadius = 3f; clip.shadowColor = Color.BLACK
+            },
+            preset("NEON") {
+                clip.strokeWidth = 1.5f; clip.strokeColor = Color.rgb(24, 213, 138)
+                clip.gradientEnabled = false
+                clip.shadowRadius = 12f; clip.shadowColor = Color.rgb(24, 213, 138)
+            }
+        ).forEachIndexed { index, button ->
+            presetRow.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                if (index > 0) marginStart = dp(5)
+            })
+        }
+        root.addView(presetRow, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
+        root.addView(CheckBox(this).apply {
+            text = "Gradient horizontal"; textSize = 12f; setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(green)
+            isChecked = clip.gradientEnabled
+            setOnCheckedChangeListener { _, checked -> clip.gradientEnabled = checked; syncPreview() }
+        })
+        fun slider(label: String, maxValue: Int, initial: Int, changed: (Int) -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            val value = TextView(this).apply {
+                text = "$label: $initial"; textSize = 11f; setTextColor(Color.WHITE)
+            }
+            row.addView(value, LinearLayout.LayoutParams(dp(105), -2))
+            row.addView(SeekBar(this).apply {
+                max = maxValue; progress = initial.coerceIn(0, maxValue)
+                progressTintList = android.content.res.ColorStateList.valueOf(green)
+                thumbTintList = android.content.res.ColorStateList.valueOf(green)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, p: Int, fromUser: Boolean) {
+                        value.text = "$label: $p"; changed(p); syncPreview()
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) {}
+                    override fun onStopTrackingTouch(bar: SeekBar?) {}
+                })
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+            root.addView(row)
+        }
+        slider("Stroke", 12, clip.strokeWidth.toInt()) { clip.strokeWidth = it.toFloat() }
+        slider("Shadow", 20, clip.shadowRadius.toInt()) { clip.shadowRadius = it.toFloat() }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        fun action(label: String, primary: Boolean) = TextView(this).apply {
+            text = label; textSize = 12f; gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (primary) Color.BLACK else Color.LTGRAY)
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (primary) green else Color.rgb(42, 42, 42))
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+        val cancel = action("BATAL", false)
+        val apply = action("TERAPKAN", true)
+        actions.addView(cancel, LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(7) })
+        actions.addView(apply, LinearLayout.LayoutParams(-2, dp(38)))
+        root.addView(actions)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this).setView(root).create()
+        dialog.setCanceledOnTouchOutside(false)
+        cancel.setOnClickListener {
+            clip.strokeWidth = original.strokeWidth; clip.strokeColor = original.strokeColor
+            clip.gradientEnabled = original.gradientEnabled
+            clip.gradientStartColor = original.gradientStartColor
+            clip.gradientEndColor = original.gradientEndColor
+            clip.shadowRadius = original.shadowRadius; clip.shadowColor = original.shadowColor
+            updateTextPreview(); dialog.dismiss()
+        }
+        apply.setOnClickListener {
+            pushUndoSnapshot(); updateTextPreview(); saveCurrentProject(); dialog.dismiss()
+        }
+        syncPreview()
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), -2)
+            setGravity(Gravity.BOTTOM)
+            attributes = attributes.apply { dimAmount = 0.35f }
+        }
     }
 
     private fun showTextOpacityDialog() {
@@ -14124,7 +14281,16 @@ class MainActivity : AppCompatActivity() {
             position >= it.startTimeMs && position < it.endTimeMs
         }
         var stateKey = selected?.id?.hashCode()?.toLong() ?: 0L
-        activeClips.forEach { stateKey = stateKey * 31L + it.id.hashCode() }
+        activeClips.forEach { clip ->
+            stateKey = stateKey * 31L + clip.id.hashCode()
+            stateKey = stateKey * 31L + clip.strokeWidth.toInt()
+            stateKey = stateKey * 31L + clip.strokeColor
+            stateKey = stateKey * 31L + clip.gradientEnabled.hashCode()
+            stateKey = stateKey * 31L + clip.gradientStartColor
+            stateKey = stateKey * 31L + clip.gradientEndColor
+            stateKey = stateKey * 31L + clip.shadowRadius.toInt()
+            stateKey = stateKey * 31L + clip.shadowColor
+        }
         // Text color may depend on the active EFFECT group; include effect state
         // so a timeline edit refreshes text even when the text clips did not change.
         stateKey = stateKey * 31L + visualLayerOrder.joinToString(",").hashCode()
@@ -14154,6 +14320,15 @@ class MainActivity : AppCompatActivity() {
                 view.textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
             view.setTextColor(clip?.let { visualEffectTextColor(it.color, position) } ?: Color.WHITE)
+            (view as? StyledTextView)?.let { styled ->
+                styled.strokeWidthPx = clip?.let { it.strokeWidth * resources.displayMetrics.density } ?: 0f
+                styled.strokeColor = clip?.strokeColor ?: Color.BLACK
+                styled.gradientEnabled = clip?.gradientEnabled ?: false
+                styled.gradientStartColor = clip?.gradientStartColor ?: Color.WHITE
+                styled.gradientEndColor = clip?.gradientEndColor ?: Color.rgb(24, 213, 138)
+                styled.shadowRadiusPx = clip?.let { it.shadowRadius * resources.displayMetrics.density } ?: dp(3).toFloat()
+                styled.shadowColor = clip?.shadowColor ?: Color.BLACK
+            }
             val textGlow = if (clip != null) visualEffectTextGlow(position, resources.displayMetrics.density) else null
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
@@ -14194,7 +14369,7 @@ class MainActivity : AppCompatActivity() {
 
         additional.forEach { clip ->
             val view = additionalTextPreviewViews.getOrPut(clip.id) {
-                TextView(this).apply {
+                StyledTextView(this).apply {
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     textSize = 32f
@@ -14235,6 +14410,10 @@ class MainActivity : AppCompatActivity() {
                 put("positionX", clip.positionX); put("positionY", clip.positionY)
                 put("scale", clip.scale); put("rotation", clip.rotation)
                 put("color", clip.color); put("opacity", clip.opacity); put("bold", clip.bold)
+                put("strokeWidth", clip.strokeWidth); put("strokeColor", clip.strokeColor)
+                put("gradientEnabled", clip.gradientEnabled)
+                put("gradientStartColor", clip.gradientStartColor); put("gradientEndColor", clip.gradientEndColor)
+                put("shadowRadius", clip.shadowRadius); put("shadowColor", clip.shadowColor)
                 put("zoomInDurationMs", clip.zoomInDurationMs); put("zoomOutDurationMs", clip.zoomOutDurationMs)
                 put("zoomInMode", clip.zoomInMode); put("zoomOutMode", clip.zoomOutMode)
                 put("autoCaptionSegment", clip.autoCaptionSegment)
@@ -14407,6 +14586,13 @@ class MainActivity : AppCompatActivity() {
                     color = item.optInt("color", Color.WHITE),
                     opacity = item.optDouble("opacity", 1.0).toFloat(),
                     bold = item.optBoolean("bold", true),
+                    strokeWidth = item.optDouble("strokeWidth", 0.0).toFloat().coerceIn(0f, 12f),
+                    strokeColor = item.optInt("strokeColor", Color.BLACK),
+                    gradientEnabled = item.optBoolean("gradientEnabled", false),
+                    gradientStartColor = item.optInt("gradientStartColor", Color.WHITE),
+                    gradientEndColor = item.optInt("gradientEndColor", Color.rgb(24, 213, 138)),
+                    shadowRadius = item.optDouble("shadowRadius", 3.0).toFloat().coerceIn(0f, 20f),
+                    shadowColor = item.optInt("shadowColor", Color.BLACK),
                     zoomInDurationMs = item.optLong("zoomInDurationMs", 0L).coerceAtLeast(0L),
                     zoomOutDurationMs = item.optLong("zoomOutDurationMs", 0L).coerceAtLeast(0L),
                     zoomInMode = item.optInt("zoomInMode", 0).coerceIn(0, 1),
@@ -16927,6 +17113,13 @@ class MainActivity : AppCompatActivity() {
                 positionX = text.positionX,
                 positionY = text.positionY,
                 rotation = text.rotation,
+                strokeWidthPx = text.strokeWidth * resources.displayMetrics.density,
+                strokeColor = text.strokeColor,
+                gradientEnabled = text.gradientEnabled,
+                gradientStartColor = text.gradientStartColor,
+                gradientEndColor = text.gradientEndColor,
+                shadowRadiusPx = text.shadowRadius * resources.displayMetrics.density,
+                shadowColor = text.shadowColor,
                 zoomInDurationMs = text.zoomInDurationMs,
                 zoomOutDurationMs = text.zoomOutDurationMs,
                 zoomInMode = text.zoomInMode,
@@ -16990,6 +17183,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 textPaint.textSize = previewTextSize *
                 fontScale * textClip.scale.coerceIn(0.2f, 6f) * textZoom
+                val styleScale = fontScale * textClip.scale.coerceIn(0.2f, 6f) * textZoom
                 val textGlow = visualEffectTextGlow(globalMs, fontScale)
                 if (textGlow != null) {
                 textPaint.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
@@ -17004,6 +17198,45 @@ class MainActivity : AppCompatActivity() {
                 val centerY = canvas.height / 2f + textClip.positionY * sy
                 canvas.save()
                 canvas.rotate(textClip.rotation, centerX, centerY)
+                if (textClip.strokeWidthPx > 0f) {
+                    textPaint.shader = null
+                    textPaint.style = Paint.Style.STROKE
+                    textPaint.strokeWidth = textClip.strokeWidthPx * styleScale
+                    textPaint.strokeJoin = Paint.Join.ROUND
+                    textPaint.color = textClip.strokeColor
+                    if (textClip.autoCaptionSegment) {
+                        val maxWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
+                        val strokePaint = android.text.TextPaint(textPaint).apply { textAlign = Paint.Align.LEFT }
+                        val strokeLayout = android.text.StaticLayout.Builder
+                            .obtain(textClip.text, 0, textClip.text.length, strokePaint, maxWidth)
+                            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                            .setIncludePad(false).setMaxLines(2)
+                            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY).build()
+                        val bottom = canvas.height * 0.85f
+                        canvas.save()
+                        canvas.translate(centerX - strokeLayout.width / 2f, bottom - strokeLayout.height)
+                        strokeLayout.draw(canvas)
+                        canvas.restore()
+                    } else {
+                        val strokeLines = textClip.text.split('\\n')
+                        val strokeHeight = textPaint.fontSpacing
+                        val strokeBaseline = centerY - ((strokeLines.size - 1) * strokeHeight / 2f) -
+                            (textPaint.ascent() + textPaint.descent()) / 2f
+                        strokeLines.forEachIndexed { index, line ->
+                            canvas.drawText(line, centerX, strokeBaseline + index * strokeHeight, textPaint)
+                        }
+                    }
+                    textPaint.style = Paint.Style.FILL
+                }
+                textPaint.strokeWidth = 0f
+                textPaint.shader = if (textClip.gradientEnabled) {
+                    android.graphics.LinearGradient(
+                        0f, 0f, canvas.width.toFloat(), 0f,
+                        textClip.gradientStartColor, textClip.gradientEndColor,
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                } else null
+                if (textClip.gradientEnabled) textPaint.color = Color.WHITE
                 if (textClip.autoCaptionSegment) {
                     val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                     val layoutPaint = android.text.TextPaint(textPaint).apply {
@@ -17030,6 +17263,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 canvas.restore()
+                textPaint.shader = null
+                textPaint.style = Paint.Style.FILL
                 textPaint.clearShadowLayer()
                 }
                 } catch (_: Exception) {
