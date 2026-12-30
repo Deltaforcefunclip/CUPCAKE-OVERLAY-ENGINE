@@ -64,6 +64,14 @@ class MotionGraphicProofActivity : AppCompatActivity() {
             repeatMode = LottieDrawable.RESTART
             setBackgroundColor(0xFF222222.toInt())
         }
+        animationView.addLottieOnCompositionLoadedListener {
+            animationView.progress = 0f
+            animationView.playAnimation()
+            statusView.text = "Lottie berhasil dimuat dan sedang diputar."
+        }
+        animationView.setFailureListener { error ->
+            statusView.text = "Gagal memuat Lottie: ${error.message ?: "format tidak didukung"}"
+        }
 
         root.addView(title, LinearLayout.LayoutParams(-1, dp(42)))
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
@@ -83,11 +91,6 @@ class MotionGraphicProofActivity : AppCompatActivity() {
             require(json.trimStart().startsWith("{")) { "File bukan Lottie JSON yang valid." }
             animationView.cancelAnimation()
             animationView.setAnimationFromJson(json, uri.toString())
-            animationView.addLottieOnCompositionLoadedListener {
-                animationView.progress = 0f
-                animationView.playAnimation()
-                statusView.text = "Lottie berhasil dimuat dan sedang diputar."
-            }
         }.onFailure { error ->
             animationView.cancelAnimation()
             statusView.text = "Gagal memuat Lottie: ${error.message ?: "format tidak didukung"}"
