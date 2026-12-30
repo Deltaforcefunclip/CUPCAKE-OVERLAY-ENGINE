@@ -49,6 +49,16 @@ class MotionGraphicProofActivity : AppCompatActivity() {
             text = "PILIH LOTTIE JSON"
             setOnClickListener { openJson.launch(arrayOf("application/json", "text/*", "*/*")) }
         }
+        val sample = Button(this).apply {
+            text = "COBA ANIMASI CONTOH"
+            setOnClickListener {
+                animationView.cancelAnimation()
+                animationView.setAnimation("motion_graphic_sample.json")
+                animationView.repeatCount = LottieDrawable.INFINITE
+                animationView.playAnimation()
+                statusView.text = "Contoh animasi bawaan sedang diputar."
+            }
+        }
         animationView = LottieAnimationView(this).apply {
             repeatCount = LottieDrawable.INFINITE
             repeatMode = LottieDrawable.RESTART
@@ -58,6 +68,7 @@ class MotionGraphicProofActivity : AppCompatActivity() {
         root.addView(title, LinearLayout.LayoutParams(-1, dp(42)))
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
         root.addView(choose, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(sample, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(animationView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(14)
         })
