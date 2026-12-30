@@ -24,7 +24,7 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
         val oldStroke = p.strokeWidth
         val oldShader = p.shader
         if (strokeWidthPx > 0f) {
-            setTextColor(strokeColor)
+            p.color = strokeColor
             p.shader = null
             p.style = Paint.Style.STROKE
             p.strokeWidth = strokeWidthPx
@@ -32,7 +32,7 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
             p.clearShadowLayer()
             super.onDraw(canvas)
         }
-        setTextColor(fillColor)
+        p.color = fillColor
         p.style = Paint.Style.FILL
         p.strokeWidth = oldStroke
         p.shader = if (gradientEnabled && width > 1) {
@@ -47,6 +47,6 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
         p.style = oldStyle
         p.strokeWidth = oldStroke
         p.shader = oldShader
-        setTextColor(fillColor)
+        p.color = fillColor
     }
 }
