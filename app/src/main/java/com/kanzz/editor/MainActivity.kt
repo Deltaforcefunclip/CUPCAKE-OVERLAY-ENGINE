@@ -1,6 +1,8 @@
 
 package com.kanzz.editor
 
+import cupcake.text.CupcakeText
+
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.*
