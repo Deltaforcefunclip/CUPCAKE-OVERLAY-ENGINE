@@ -17260,6 +17260,9 @@ class MainActivity : AppCompatActivity() {
                     textPaint.style = Paint.Style.FILL
                 }
                 textPaint.strokeWidth = 0f
+                textPaint.color = visualEffectTextColor(textClip.color, globalMs)
+                textPaint.alpha = (Color.alpha(textClip.color) *
+                    textClip.opacity.coerceIn(0f, 1f)).toInt()
                 textPaint.shader = if (textClip.gradientEnabled) {
                     android.graphics.LinearGradient(
                         0f, 0f, canvas.width.toFloat(), 0f,
