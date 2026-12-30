@@ -8504,6 +8504,7 @@ class MainActivity : AppCompatActivity() {
                 "☆" to "Filter",
                 "◉" to "Custom Filter",
                 "☺" to "Sticker",
+                "✦" to "Motion Graphic",
                 "▤" to "LAPISAN",
                 "⚡" to "ACTION CUT"
             )
@@ -8546,6 +8547,7 @@ class MainActivity : AppCompatActivity() {
                 when (pair.second) {
 
                     "AUTO CUT" -> showAutoCutPopup()
+                    "Motion Graphic" -> startActivity(android.content.Intent(this, MotionGraphicProofActivity::class.java))
                     "ACTION CUT" -> showActionCutPopup()
                     "AUTO CAPTION" -> showAutoCaptionPopup()
 
