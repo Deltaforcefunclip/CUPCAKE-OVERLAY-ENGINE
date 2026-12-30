@@ -13973,6 +13973,7 @@ class MainActivity : AppCompatActivity() {
         var enterPreset = savedEngine.masuk.preset
         var middlePreset = savedEngine.keseluruhan.preset
         var exitPreset = savedEngine.keluar.preset
+        var specialStyle = savedEngine.opsional
         var perUnit = savedEngine.masuk.per
 
         fun addEngineSpinner(label: String, entries: List<CupcakeText.ItemDaftar>, selected: String): Spinner {
@@ -14001,6 +14002,7 @@ class MainActivity : AppCompatActivity() {
         val enterEntries = CupcakeText.daftar.masuk
         val middleEntries = CupcakeText.daftar.keseluruhan
         val exitEntries = CupcakeText.daftar.keluar
+        val specialEntries = CupcakeText.daftar.opsional
         val unitEntries = listOf(
             CupcakeText.ItemDaftar("huruf", "Per huruf"),
             CupcakeText.ItemDaftar("kata", "Per kata"),
@@ -14009,6 +14011,7 @@ class MainActivity : AppCompatActivity() {
         val enterSpinner = addEngineSpinner("Animasi masuk", enterEntries, enterPreset)
         val middleSpinner = addEngineSpinner("Animasi keseluruhan", middleEntries, middlePreset)
         val exitSpinner = addEngineSpinner("Animasi keluar", exitEntries, exitPreset)
+        val specialSpinner = addEngineSpinner("Preset gaya khusus", specialEntries, specialStyle)
         val unitSpinner = addEngineSpinner("Urutan animasi", unitEntries, perUnit)
 
         val outlineColors = listOf(Color.BLACK, Color.WHITE, 0xFF18D58A.toInt(), 0xFFFFC107.toInt())
@@ -14024,10 +14027,12 @@ class MainActivity : AppCompatActivity() {
             val enter = enterEntries.getOrNull(enterSpinner.selectedItemPosition)?.id ?: enterPreset
             val middle = middleEntries.getOrNull(middleSpinner.selectedItemPosition)?.id ?: middlePreset
             val exit = exitEntries.getOrNull(exitSpinner.selectedItemPosition)?.id ?: exitPreset
+            val special = specialEntries.getOrNull(specialSpinner.selectedItemPosition)?.id ?: specialStyle
             val unit = unitEntries.getOrNull(unitSpinner.selectedItemPosition)?.id ?: perUnit
             enterPreset = enter
             middlePreset = middle
             exitPreset = exit
+            specialStyle = special
             perUnit = unit
             nativeTextConfigs[clip.id] = savedEngine.copy(
                 teks = clip.text,
@@ -14035,7 +14040,8 @@ class MainActivity : AppCompatActivity() {
                 durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
                 masuk = savedEngine.masuk.copy(preset = enter, per = unit),
                 keseluruhan = savedEngine.keseluruhan.copy(preset = middle),
-                keluar = savedEngine.keluar.copy(preset = exit, per = unit)
+                keluar = savedEngine.keluar.copy(preset = exit, per = unit),
+                opsional = special
             )
             clip.strokeWidth = strokeWidth
             clip.strokeColor = strokeColor
@@ -14054,6 +14060,7 @@ class MainActivity : AppCompatActivity() {
         enterSpinner.onItemSelectedListener = engineSpinnerListener
         middleSpinner.onItemSelectedListener = engineSpinnerListener
         exitSpinner.onItemSelectedListener = engineSpinnerListener
+        specialSpinner.onItemSelectedListener = engineSpinnerListener
         unitSpinner.onItemSelectedListener = engineSpinnerListener
 
         widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
