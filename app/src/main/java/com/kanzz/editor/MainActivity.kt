@@ -17218,8 +17218,10 @@ class MainActivity : AppCompatActivity() {
                 textPaint.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
                 } else {
                 textPaint.setShadowLayer(
-                3f * fontScale, 1f * fontScale,
-                2f * fontScale, Color.BLACK
+                textClip.shadowRadiusPx * fontScale,
+                textClip.shadowRadiusPx * fontScale / 3f,
+                textClip.shadowRadiusPx * fontScale * 2f / 3f,
+                textClip.shadowColor
                 )
                 }
                 
@@ -17249,7 +17251,7 @@ class MainActivity : AppCompatActivity() {
                         strokeLayout.draw(canvas)
                         canvas.restore()
                     } else {
-                        val strokeLines = textClip.text.split('\\n')
+                        val strokeLines = textClip.text.split('\n')
                         val strokeHeight = textPaint.fontSpacing
                         val strokeBaseline = centerY - ((strokeLines.size - 1) * strokeHeight / 2f) -
                             (textPaint.ascent() + textPaint.descent()) / 2f
