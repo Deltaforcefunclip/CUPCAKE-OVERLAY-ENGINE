@@ -39,7 +39,9 @@ class StyledTextView(context: Context) : AppCompatTextView(context) {
             LinearGradient(0f, 0f, width.toFloat(), 0f,
                 gradientStartColor, gradientEndColor, Shader.TileMode.CLAMP)
         } else null
-        if (shadowRadiusPx > 0f) p.setShadowLayer(shadowRadiusPx, 0f, 0f, shadowColor)
+        if (shadowRadiusPx > 0f) p.setShadowLayer(
+            shadowRadiusPx, shadowRadiusPx / 3f, shadowRadiusPx * 2f / 3f, shadowColor
+        )
         else p.clearShadowLayer()
         super.onDraw(canvas)
         p.style = oldStyle
