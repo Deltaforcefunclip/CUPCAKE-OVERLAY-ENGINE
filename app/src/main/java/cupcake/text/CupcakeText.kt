@@ -1282,7 +1282,7 @@ object CupcakeText {
                 s.glow?.let {
                     val glowPaint = Paint(paint).apply {
                         color = parseColor(it)
-                        shader = null
+                        this.shader = null
                         maskFilter = BlurMaskFilter(30f, BlurMaskFilter.Blur.NORMAL)
                     }
                     g.drawText(h.c, x, y, glowPaint)
@@ -1554,7 +1554,7 @@ object CupcakeText {
             val m = if (khusus.fase == "in") {
                 if (ig > 0.0) khusus.fnIn?.invoke(pin) ?: Transform() else Transform()
             } else {
-                MASUK[pilih.in]?.second?.invoke(pin, i, hs.size, h) ?: Transform()
+                MASUK[pilih.`in`]?.second?.invoke(pin, i, hs.size, h) ?: Transform()
             }
             val eRaw = if (khusus.fase == "mid") {
                 khusus.fnMid?.invoke(t * num("laju"), i, hs.size) ?: Transform()
