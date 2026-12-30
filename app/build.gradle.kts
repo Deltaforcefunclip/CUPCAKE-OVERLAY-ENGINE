@@ -60,6 +60,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.12.0-beta01")
     implementation("androidx.media3:media3-transformer:1.12.0-beta01")
     implementation("androidx.media3:media3-effect:1.12.0-beta01")
+    // Native Lottie JSON playback for the first motion-graphic integration milestone.
+    implementation("com.airbnb.android:lottie:6.7.1")
     implementation("org.tensorflow:tensorflow-lite:2.17.0")
     // OpenCV native vision engine for ACTION CUT feature matching.
     implementation("org.opencv:opencv:4.10.0")
