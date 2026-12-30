@@ -298,6 +298,7 @@ class MainActivity : AppCompatActivity() {
     private var overlaySelectionOverlay: OverlayVideoSelectionView? = null
     private lateinit var audioTimelineFrame: FrameLayout
     private lateinit var previewTextOverlay: StyledTextView
+    private val nativeTextConfigs = mutableMapOf<String, CupcakeText.ClipConfig>()
     private lateinit var textSelectionOverlay: View
     private lateinit var videoSelectionOverlay: View
     private val additionalTextPreviewViews = mutableMapOf<String, StyledTextView>()
@@ -13961,6 +13962,55 @@ class MainActivity : AppCompatActivity() {
         row2.addView(boldButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
         root.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
 
+        val savedEngine = nativeTextConfigs[clip.id] ?: CupcakeText.ClipConfig(
+            teks = clip.text,
+            font = clip.fontName,
+            durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
+            masuk = CupcakeText.FaseConfig("jelly", 1.0, "huruf"),
+            keseluruhan = CupcakeText.KeseluruhanConfig("wave", 1.0, 0.45),
+            keluar = CupcakeText.FaseConfig("naik", 1.0, "huruf")
+        )
+        var enterPreset = savedEngine.masuk.preset
+        var middlePreset = savedEngine.keseluruhan.preset
+        var exitPreset = savedEngine.keluar.preset
+        var perUnit = savedEngine.masuk.per
+
+        fun addEngineSpinner(label: String, entries: List<CupcakeText.ItemDaftar>, selected: String): Spinner {
+            val group = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(5), 0, dp(2))
+            }
+            group.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                setTextColor(Color.LTGRAY)
+            })
+            val spinner = Spinner(this).apply {
+                adapter = ArrayAdapter(
+                    this@MainActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    entries.map { it.nama }
+                )
+                setSelection(entries.indexOfFirst { it.id == selected }.coerceAtLeast(0))
+            }
+            group.addView(spinner, LinearLayout.LayoutParams(-1, dp(42)))
+            root.addView(group, LinearLayout.LayoutParams(-1, -2))
+            return spinner
+        }
+
+        val enterEntries = CupcakeText.daftar.masuk
+        val middleEntries = CupcakeText.daftar.keseluruhan
+        val exitEntries = CupcakeText.daftar.keluar
+        val unitEntries = listOf(
+            CupcakeText.ItemDaftar("huruf", "Per huruf"),
+            CupcakeText.ItemDaftar("kata", "Per kata"),
+            CupcakeText.ItemDaftar("kalimat", "Per kalimat")
+        )
+        val enterSpinner = addEngineSpinner("Animasi masuk", enterEntries, enterPreset)
+        val middleSpinner = addEngineSpinner("Animasi keseluruhan", middleEntries, middlePreset)
+        val exitSpinner = addEngineSpinner("Animasi keluar", exitEntries, exitPreset)
+        val unitSpinner = addEngineSpinner("Urutan animasi", unitEntries, perUnit)
+
         val outlineColors = listOf(Color.BLACK, Color.WHITE, 0xFF18D58A.toInt(), 0xFFFFC107.toInt())
         var outlineIndex = outlineColors.indexOf(strokeColor).coerceAtLeast(0)
         val gradients = listOf(
@@ -13971,6 +14021,22 @@ class MainActivity : AppCompatActivity() {
         var gradientIndex = gradients.indexOf(gradientStart to gradientEnd).coerceAtLeast(0)
 
         fun preview() {
+            val enter = enterEntries.getOrNull(enterSpinner.selectedItemPosition)?.id ?: enterPreset
+            val middle = middleEntries.getOrNull(middleSpinner.selectedItemPosition)?.id ?: middlePreset
+            val exit = exitEntries.getOrNull(exitSpinner.selectedItemPosition)?.id ?: exitPreset
+            val unit = unitEntries.getOrNull(unitSpinner.selectedItemPosition)?.id ?: perUnit
+            enterPreset = enter
+            middlePreset = middle
+            exitPreset = exit
+            perUnit = unit
+            nativeTextConfigs[clip.id] = savedEngine.copy(
+                teks = clip.text,
+                font = clip.fontName,
+                durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
+                masuk = savedEngine.masuk.copy(preset = enter, per = unit),
+                keseluruhan = savedEngine.keseluruhan.copy(preset = middle),
+                keluar = savedEngine.keluar.copy(preset = exit, per = unit)
+            )
             clip.strokeWidth = strokeWidth
             clip.strokeColor = strokeColor
             clip.gradientEnabled = gradientEnabled
@@ -13979,6 +14045,17 @@ class MainActivity : AppCompatActivity() {
             clip.bold = bold
             updateTextPreview()
         }
+        val engineSpinnerListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                preview()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+        enterSpinner.onItemSelectedListener = engineSpinnerListener
+        middleSpinner.onItemSelectedListener = engineSpinnerListener
+        exitSpinner.onItemSelectedListener = engineSpinnerListener
+        unitSpinner.onItemSelectedListener = engineSpinnerListener
+
         widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
                 strokeWidth = value / 2f
@@ -14287,6 +14364,15 @@ class MainActivity : AppCompatActivity() {
         }
         var stateKey = selected?.id?.hashCode()?.toLong() ?: 0L
         activeClips.forEach { stateKey = stateKey * 31L + it.id.hashCode() }
+        // Native text animation harus diperbarui mengikuti playhead selama playback.
+        if (activeClips.any { item ->
+                val cfg = nativeTextConfigs[item.id]
+                cfg != null && (cfg.masuk.preset != "none" ||
+                    cfg.keseluruhan.preset != "none" || cfg.keluar.preset != "none" ||
+                    cfg.opsional != "none")
+            }) {
+            stateKey = stateKey * 31L + position / 100L
+        }
         // Text color may depend on the active EFFECT group; include effect state
         // so a timeline edit refreshes text even when the text clips did not change.
         stateKey = stateKey * 31L + visualLayerOrder.joinToString(",").hashCode()
@@ -14332,14 +14418,21 @@ class MainActivity : AppCompatActivity() {
             val nativeTextConfig = clip?.let { item ->
                 fun toHex(value: Int): String = "#%06X".format(0xFFFFFF and value)
                 val density = resources.displayMetrics.density
-                CupcakeText.ClipConfig(
+                val saved = nativeTextConfigs.getOrPut(item.id) {
+                    CupcakeText.ClipConfig(
+                        teks = item.text,
+                        font = item.fontName,
+                        durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
+                        masuk = CupcakeText.FaseConfig("jelly", 1.0, "huruf"),
+                        keseluruhan = CupcakeText.KeseluruhanConfig("wave", 1.0, 0.45),
+                        keluar = CupcakeText.FaseConfig("naik", 1.0, "huruf")
+                    )
+                }
+                saved.copy(
                     teks = item.text,
                     font = item.fontName,
                     durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
-                    masuk = CupcakeText.FaseConfig("none", 0.0),
-                    keseluruhan = CupcakeText.KeseluruhanConfig("none", 1.0, 0.0),
-                    keluar = CupcakeText.FaseConfig("none", 0.0),
-                    gaya = CupcakeText.GayaConfig(
+                    gaya = saved.gaya.copy(
                         isi = if (item.gradientEnabled) "gradient" else "solid",
                         warna = toHex(visualEffectTextColor(item.color, position)),
                         warna2 = toHex(item.gradientEndColor),
@@ -14348,7 +14441,7 @@ class MainActivity : AppCompatActivity() {
                             item.strokeWidth * density
                         )
                     ),
-                    bayangan = CupcakeText.BayanganConfig(
+                    bayangan = saved.bayangan.copy(
                         x = dp(1).toFloat(),
                         y = dp(2).toFloat(),
                         opasitas = 55f,
