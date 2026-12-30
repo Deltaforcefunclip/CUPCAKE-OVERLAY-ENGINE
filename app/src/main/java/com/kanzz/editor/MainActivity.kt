@@ -13951,6 +13951,7 @@ class MainActivity : AppCompatActivity() {
         rangeTitle.setPadding(dp(2), dp(8), 0, dp(2))
         root.addView(rangeTitle)
         val rangeText = label("")
+        lateinit var refreshPreview: () -> Unit
         val range = object : View(this) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             var activeHandle = 0
@@ -13971,7 +13972,7 @@ class MainActivity : AppCompatActivity() {
                     MotionEvent.ACTION_DOWN -> { activeHandle = if (kotlin.math.abs(v-enterPct) <= kotlin.math.abs(v-leavePct)) 0 else 1; return true }
                     MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                         if(activeHandle==0) enterPct=v.coerceIn(5f,leavePct-10f) else leavePct=v.coerceIn(enterPct+10f,95f)
-                        refreshPreview(); invalidate(); return true
+                        refreshPreview.invoke(); invalidate(); return true
                     }
                 }
                 return true
@@ -14072,7 +14073,7 @@ class MainActivity : AppCompatActivity() {
         actions.addView(apply,LinearLayout.LayoutParams(dp(104),dp(40)))
         root.addView(actions,LinearLayout.LayoutParams(-1,dp(44)))
         var ticker: Runnable? = null
-        fun refreshPreview() {
+        refreshPreview = {
             clip.text=draftText
             nativeTextConfigs[clip.id]=configNow()
             updateRangeText()
