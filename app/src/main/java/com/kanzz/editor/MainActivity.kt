@@ -13901,6 +13901,10 @@ class MainActivity : AppCompatActivity() {
     private fun toggleSelectedTextStyle() {
         val clip = selectedTextClip() ?: return
         val original = clip.copy()
+        var undoSaved = false
+        fun markUndo() {
+            if (!undoSaved) { pushUndoSnapshot(); undoSaved = true }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
@@ -13941,7 +13945,7 @@ class MainActivity : AppCompatActivity() {
                 setColor(Color.rgb(39, 42, 44)); cornerRadius = dp(8).toFloat()
                 setStroke(dp(1), Color.rgb(70, 75, 78))
             }
-            setOnClickListener { apply(); syncPreview() }
+            setOnClickListener { markUndo(); apply(); syncPreview() }
         }
         val presetRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
@@ -13976,7 +13980,11 @@ class MainActivity : AppCompatActivity() {
             text = "Gradient horizontal"; textSize = 12f; setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(green)
             isChecked = clip.gradientEnabled
-            setOnCheckedChangeListener { _, checked -> clip.gradientEnabled = checked; syncPreview() }
+            setOnCheckedChangeListener { _, checked ->
+                if (clip.gradientEnabled != checked) markUndo()
+                clip.gradientEnabled = checked
+                syncPreview()
+            }
         })
         fun slider(label: String, maxValue: Int, initial: Int, changed: (Int) -> Unit) {
             val row = LinearLayout(this).apply {
@@ -13992,7 +14000,9 @@ class MainActivity : AppCompatActivity() {
                 thumbTintList = android.content.res.ColorStateList.valueOf(green)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(bar: SeekBar?, p: Int, fromUser: Boolean) {
-                        value.text = "$label: $p"; changed(p); syncPreview()
+                        value.text = "$label: $p"
+                        if (fromUser) markUndo()
+                        changed(p); syncPreview()
                     }
                     override fun onStartTrackingTouch(bar: SeekBar?) {}
                     override fun onStopTrackingTouch(bar: SeekBar?) {}
@@ -14002,6 +14012,17 @@ class MainActivity : AppCompatActivity() {
         }
         slider("Stroke", 12, clip.strokeWidth.toInt()) { clip.strokeWidth = it.toFloat() }
         slider("Shadow", 20, clip.shadowRadius.toInt()) { clip.shadowRadius = it.toFloat() }
+        root.addView(CheckBox(this).apply {
+            text = "Tebal"; textSize = 12f; setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(green)
+            isChecked = clip.bold
+            setOnCheckedChangeListener { _, checked ->
+                if (clip.bold != checked) markUndo()
+                clip.bold = checked
+                preview.typeface = getLibraryTypeface(clip.fontName, clip.bold)
+                syncPreview()
+            }
+        })
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, 0)
@@ -14029,10 +14050,14 @@ class MainActivity : AppCompatActivity() {
             clip.gradientStartColor = original.gradientStartColor
             clip.gradientEndColor = original.gradientEndColor
             clip.shadowRadius = original.shadowRadius; clip.shadowColor = original.shadowColor
+            clip.bold = original.bold
+            if (undoSaved) undoStack.removeLastOrNull()
             updateTextPreview(); dialog.dismiss()
         }
         apply.setOnClickListener {
-            pushUndoSnapshot(); updateTextPreview(); saveCurrentProject(); dialog.dismiss()
+            updateTextPreview()
+            if (undoSaved) saveCurrentProject()
+            dialog.dismiss()
         }
         syncPreview()
         dialog.show()
@@ -14332,6 +14357,10 @@ class MainActivity : AppCompatActivity() {
             val textGlow = if (clip != null) visualEffectTextGlow(position, resources.displayMetrics.density) else null
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
+                (view as? StyledTextView)?.apply {
+                    shadowRadiusPx = textGlow.first
+                    shadowColor = textGlow.second
+                }
             } else {
                 view.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
             }
@@ -17204,6 +17233,8 @@ class MainActivity : AppCompatActivity() {
                     textPaint.strokeWidth = textClip.strokeWidthPx * styleScale
                     textPaint.strokeJoin = Paint.Join.ROUND
                     textPaint.color = textClip.strokeColor
+                    textPaint.alpha = (Color.alpha(textClip.strokeColor) *
+                        textClip.opacity.coerceIn(0f, 1f)).toInt()
                     if (textClip.autoCaptionSegment) {
                         val maxWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                         val strokePaint = android.text.TextPaint(textPaint).apply { textAlign = Paint.Align.LEFT }
@@ -17236,7 +17267,10 @@ class MainActivity : AppCompatActivity() {
                         android.graphics.Shader.TileMode.CLAMP
                     )
                 } else null
-                if (textClip.gradientEnabled) textPaint.color = Color.WHITE
+                if (textClip.gradientEnabled) {
+                    textPaint.color = Color.WHITE
+                    textPaint.alpha = (255f * textClip.opacity.coerceIn(0f, 1f)).toInt()
+                }
                 if (textClip.autoCaptionSegment) {
                     val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                     val layoutPaint = android.text.TextPaint(textPaint).apply {
