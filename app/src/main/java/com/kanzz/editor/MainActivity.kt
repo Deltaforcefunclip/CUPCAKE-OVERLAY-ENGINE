@@ -13956,7 +13956,15 @@ class MainActivity : AppCompatActivity() {
         rangeTitle.addView(label("Animasi keluar").apply { gravity = Gravity.END },
             LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(rangeTitle)
-        val rangeText = label("")
+        val rangePercentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), 0)
+        }
+        val enterPercentLabel = label("").apply { gravity = Gravity.START }
+        val leavePercentLabel = label("").apply { gravity = Gravity.END }
+        rangePercentRow.addView(enterPercentLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        rangePercentRow.addView(leavePercentLabel, LinearLayout.LayoutParams(0, -2, 1f))
         lateinit var refreshPreview: () -> Unit
         val range = object : View(this) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -13985,11 +13993,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
-        root.addView(rangeText)
+        root.addView(rangePercentRow, LinearLayout.LayoutParams(-1, dp(18)))
         val categories = listOf("Animasi masuk","Animasi keseluruhan","Animasi keluar","Warna & stroke","Bayangan","Spasi","Opsional","Preset")
         val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val categoryButtons = mutableMapOf<String,TextView>()
+        // Cache katalog agar daftar preset tidak dibuat ulang setiap kategori dibuka.
+        val styleCatalog = CupcakeText.daftar
         val cardsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val cardsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,dp(4),0,dp(4)) }
         val details = LinearLayout(this).apply {
@@ -14008,14 +14018,17 @@ class MainActivity : AppCompatActivity() {
             keluar=base.keluar.copy(preset=leave,durasi=(duration*(100f-leavePct)/100.0).coerceAtLeast(0.05),per=unit),
             opsional=special
         )
-        fun updateRangeText() { rangeText.text = "Masuk " + enterPct.toInt() + "%     Keluar " + (100f-leavePct).toInt() + "%" }
+        fun updateRangeText() {
+            enterPercentLabel.text = "${enterPct.toInt()}%"
+            leavePercentLabel.text = "${(100f - leavePct).toInt()}%"
+        }
         fun renderCards() {
             cardsRow.removeAllViews()
             val entries = when(category) {
-                "Animasi masuk" -> CupcakeText.daftar.masuk
-                "Animasi keseluruhan" -> CupcakeText.daftar.keseluruhan
-                "Animasi keluar" -> CupcakeText.daftar.keluar
-                "Opsional" -> CupcakeText.daftar.opsional
+                "Animasi masuk" -> styleCatalog.masuk
+                "Animasi keseluruhan" -> styleCatalog.keseluruhan
+                "Animasi keluar" -> styleCatalog.keluar
+                "Opsional" -> styleCatalog.opsional
                 else -> emptyList()
             }
             val selected = when(category) {
@@ -14070,8 +14083,9 @@ class MainActivity : AppCompatActivity() {
             val overallSelected = category == "Animasi keseluruhan"
             range.visibility = if (overallSelected) View.GONE else View.VISIBLE
             rangeTitle.visibility = range.visibility
-            rangeText.visibility = range.visibility
-            details.visibility = if (overallSelected || category !in listOf("Animasi masuk", "Animasi keluar", "Opsional")) View.VISIBLE else View.GONE
+            // Slot pengaturan dipertahankan agar daftar kategori tidak bergeser.
+            rangePercentRow.visibility = range.visibility
+            details.visibility = if (overallSelected || category !in listOf("Animasi masuk", "Animasi keluar", "Opsional")) View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14139,10 +14153,12 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent); setGravity(Gravity.BOTTOM)
+            clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             val xy=IntArray(2); previewFrameContainer.getLocationOnScreen(xy)
             val h=(resources.displayMetrics.heightPixels-(xy[1]+previewFrameContainer.height)).coerceAtLeast(dp(320))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT,h)
             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply { dimAmount = 0f }
         }
         val started=SystemClock.uptimeMillis()
         val previewDuration=clip.durationMs.coerceAtLeast(40L)
@@ -14151,7 +14167,8 @@ class MainActivity : AppCompatActivity() {
                 if(!dialog.isShowing || isDestroyed) return
                 textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
                 updateTextPreview(force=true)
-                handler.postDelayed(this,33L)
+                // Kurangi beban render sambil menjaga preview animasi tetap halus.
+                handler.postDelayed(this,50L)
             }
         }
         textStylePreviewTimeSeconds=0.0
