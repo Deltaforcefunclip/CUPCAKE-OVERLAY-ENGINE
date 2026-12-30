@@ -37,6 +37,10 @@ import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.audio.ChannelMixingMatrix
 import com.cupcake.scrubengine.ScrubMode
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
 
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -110,6 +114,17 @@ private data class ActionCutReference(
     val id: String, val name: String, val bitmap: Bitmap, val sourceTimeMs: Long?,
     val roiLeft: Float = 0f, val roiTop: Float = 0f,
     val roiRight: Float = 1f, val roiBottom: Float = 1f
+)
+
+private data class ExportMotionGraphicSnapshot(
+    val composition: LottieComposition,
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val positionX: Float,
+    val positionY: Float,
+    val scale: Float,
+    val rotation: Float,
+    val opacity: Float
 )
 
 private data class ExportTextSnapshot(
@@ -312,6 +327,9 @@ class MainActivity : AppCompatActivity() {
     private var fontPickerClipId: String? = null
     private val textClipManager = TextClipManager()
     private val effectClipManager = EffectClipManager()
+    private val motionGraphicClips = mutableListOf<MotionGraphicClip>()
+    private val motionGraphicCompositions = mutableMapOf<String, LottieComposition>()
+    private var motionGraphicPreviewView: LottieAnimationView? = null
     private var selectedEffectClipId: String? = null
     private var effectDragUndoSaved = false
     private lateinit var effectTracksScroll: ScrollView
@@ -503,7 +521,8 @@ class MainActivity : AppCompatActivity() {
         overlayVideoClips.maxOfOrNull { it.endTimeMs } ?: 0L,
         textClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
         effectClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
-        audioClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L
+        audioClipManager.clips.maxOfOrNull { it.endTimeMs } ?: 0L,
+        motionGraphicClips.maxOfOrNull { it.endTimeMs } ?: 0L
     )
 
     // Playlist preview dapat menggabungkan klip berurutan dari sumber yang sama.
@@ -1645,6 +1664,11 @@ class MainActivity : AppCompatActivity() {
     private var pendingLibraryCategory: String? = null
 
     private val pickFonts = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) importFontFiles(uris) }
+
+    private val pickMotionGraphicJson =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) importMotionGraphicJson(uri)
+        }
 
     private val pickAudio =
         registerForActivityResult(
@@ -8506,6 +8530,7 @@ class MainActivity : AppCompatActivity() {
                 "☆" to "Filter",
                 "◉" to "Custom Filter",
                 "☺" to "Sticker",
+                "✦" to "Motion Graphic",
                 "▤" to "LAPISAN",
                 "⚡" to "ACTION CUT"
             )
@@ -8920,6 +8945,8 @@ class MainActivity : AppCompatActivity() {
                         // atau tombol Text ditekan lagi saat kelompok Text sudah aktif.
                         if (textClipManager.clips.isEmpty() || !switchingGroup) showTextEditor()
                     }
+
+                    "Motion Graphic" -> showMotionGraphicSourceDialog()
 
                     "Overlay", "Sticker" -> {
                         if (pair.second == "Overlay") {
@@ -14298,6 +14325,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTextPreview(force: Boolean = true) {
         if (!::previewTextOverlay.isInitialized) return
+        updateMotionGraphicPreview()
         syncAutoCaptionPositions()
 
         val position = currentTimelinePosition()
@@ -14429,6 +14457,182 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showMotionGraphicSourceDialog() {
+        val options = if (motionGraphicClips.isEmpty()) {
+            arrayOf("UJI DEMO LOTTIE", "IMPOR FILE JSON")
+        } else {
+            arrayOf("UJI DEMO LOTTIE", "IMPOR FILE JSON", "HAPUS MOTION GRAPHIC")
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("MOTION GRAPHIC")
+            .setItems(options) { _, which ->
+                when (options[which]) {
+                    "UJI DEMO LOTTIE" -> loadMotionGraphicDemo()
+                    "IMPOR FILE JSON" -> pickMotionGraphicJson.launch(arrayOf("application/json", "text/plain"))
+                    "HAPUS MOTION GRAPHIC" -> {
+                        motionGraphicClips.clear()
+                        motionGraphicPreviewView?.visibility = View.GONE
+                        updateTextPreview()
+                        saveCurrentProject()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun loadMotionGraphicDemo() {
+        runCatching {
+            val folder = File(filesDir, "motion_graphics").apply { mkdirs() }
+            val file = File(folder, "cupcake_lottie_demo.json")
+            assets.open("lottie/cupcake_lottie_demo.json").use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            loadMotionGraphicFile(file, "CUPCAKE Demo")
+        }.onFailure { showMessage("Demo Lottie gagal disiapkan: ${it.message}") }
+    }
+
+    private fun importMotionGraphicJson(uri: Uri) {
+        runCatching {
+            val folder = File(filesDir, "motion_graphics").apply { mkdirs() }
+            val safeName = (uri.lastPathSegment?.substringAfterLast('/') ?: "motion.json")
+                .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .take(80)
+            val file = File(folder, "${System.currentTimeMillis()}_$safeName")
+            val input = contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("File JSON tidak dapat dibaca.")
+            input.use { source -> file.outputStream().use { output -> source.copyTo(output) } }
+            loadMotionGraphicFile(file, safeName)
+        }.onFailure { showMessage("Impor Lottie gagal: ${it.message}") }
+    }
+
+    private fun loadMotionGraphicFile(file: File, displayName: String) {
+        LottieCompositionFactory.fromJsonInputStream(file.inputStream(), file.absolutePath)
+            .addListener { composition ->
+                val clip = MotionGraphicClip(
+                    jsonFilePath = file.absolutePath,
+                    displayName = displayName,
+                    startTimeMs = currentTimelinePosition().coerceAtLeast(0L),
+                    durationMs = composition.duration.coerceAtLeast(500L)
+                )
+                motionGraphicClips.clear()
+                motionGraphicClips.add(clip)
+                motionGraphicCompositions[file.absolutePath] = composition
+                updateTextPreview()
+                saveCurrentProject()
+                Toast.makeText(
+                    this,
+                    "Motion Graphic dimuat: ${(clip.durationMs / 1000f).let { String.format(Locale.US, "%.1f", it) }} dtk",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .addFailureListener { error ->
+                showMessage("JSON Lottie tidak dapat dibaca: ${error.message}")
+            }
+    }
+
+    private fun restoreMotionGraphicClips(json: String?) {
+        motionGraphicClips.clear()
+        motionGraphicPreviewView?.visibility = View.GONE
+        if (json.isNullOrBlank()) return
+        runCatching {
+            val array = JSONArray(json)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val clip = MotionGraphicClip(
+                    id = item.optString("id"),
+                    jsonFilePath = item.optString("jsonFilePath"),
+                    displayName = item.optString("displayName", "Motion Graphic"),
+                    startTimeMs = item.optLong("startTimeMs"),
+                    durationMs = item.optLong("durationMs", 1000L).coerceAtLeast(1L),
+                    positionX = item.optDouble("positionX", 0.0).toFloat(),
+                    positionY = item.optDouble("positionY", 0.0).toFloat(),
+                    scale = item.optDouble("scale", 1.0).toFloat().coerceIn(0.1f, 4f),
+                    rotation = item.optDouble("rotation", 0.0).toFloat(),
+                    opacity = item.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f)
+                )
+                if (File(clip.jsonFilePath).isFile) {
+                    motionGraphicClips.add(clip)
+                    if (clip.jsonFilePath !in motionGraphicCompositions) {
+                        LottieCompositionFactory.fromJsonInputStream(
+                            File(clip.jsonFilePath).inputStream(), clip.jsonFilePath
+                        ).addListener { composition ->
+                            motionGraphicCompositions[clip.jsonFilePath] = composition
+                            updateMotionGraphicPreview()
+                        }.addFailureListener { error ->
+                            showMessage("Motion Graphic ${clip.displayName} gagal dimuat: ${error.message}")
+                        }
+                    }
+                }
+            }
+        }.onFailure { motionGraphicClips.clear() }
+        updateMotionGraphicPreview()
+    }
+
+    private fun updateMotionGraphicPreview() {
+        if (!::previewFrameContainer.isInitialized) return
+        val position = currentTimelinePosition().coerceAtLeast(0L)
+        val clip = motionGraphicClips.lastOrNull {
+            position >= it.startTimeMs && position < it.endTimeMs
+        }
+        val composition = clip?.let { motionGraphicCompositions[it.jsonFilePath] }
+        if (clip == null || composition == null) {
+            motionGraphicPreviewView?.visibility = View.GONE
+            return
+        }
+        val view = motionGraphicPreviewView ?: LottieAnimationView(this).apply {
+            setSafeMode(true)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { created ->
+            previewFrameContainer.addView(
+                created,
+                FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER)
+            )
+            motionGraphicPreviewView = created
+        }
+        if (view.composition !== composition) view.setComposition(composition)
+        val progress = ((position - clip.startTimeMs).toFloat() /
+            clip.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+        view.setProgress(progress)
+        val side = (minOf(previewFrameContainer.width, previewFrameContainer.height) * 0.55f)
+            .toInt().coerceAtLeast(dp(80))
+        val params = (view.layoutParams as? FrameLayout.LayoutParams)
+            ?: FrameLayout.LayoutParams(side, side, Gravity.CENTER)
+        params.width = side
+        params.height = side
+        params.gravity = Gravity.CENTER
+        view.layoutParams = params
+        view.translationX = clip.positionX
+        view.translationY = clip.positionY
+        view.scaleX = clip.scale
+        view.scaleY = clip.scale
+        view.rotation = clip.rotation
+        view.alpha = clip.opacity
+        view.elevation = visualGroupElevation("TEXT") + dp(2)
+        view.visibility = View.VISIBLE
+    }
+
+    private fun encodeMotionGraphicClips(): String {
+        val array = JSONArray()
+        motionGraphicClips.forEach { clip ->
+            array.put(JSONObject().apply {
+                put("id", clip.id)
+                put("jsonFilePath", clip.jsonFilePath)
+                put("displayName", clip.displayName)
+                put("startTimeMs", clip.startTimeMs)
+                put("durationMs", clip.durationMs)
+                put("positionX", clip.positionX)
+                put("positionY", clip.positionY)
+                put("scale", clip.scale)
+                put("rotation", clip.rotation)
+                put("opacity", clip.opacity)
+            })
+        }
+        return array.toString()
+    }
+
     private fun encodeTextClips(): String {
         val array = JSONArray()
         textClipManager.clips.forEach { clip ->
@@ -14554,7 +14758,8 @@ class MainActivity : AppCompatActivity() {
     private fun encodeTextAndEffects(): String = JSONObject()
         .put("text", JSONArray(encodeTextClips()))
         .put("effects", JSONArray(encodeEffectClips()))
-        .put("overlayVideo", JSONArray(OverlayVideoCodec.encode(overlayVideoClips))).toString()
+        .put("overlayVideo", JSONArray(OverlayVideoCodec.encode(overlayVideoClips)))
+        .put("motionGraphic", JSONArray(encodeMotionGraphicClips())).toString()
 
     private fun restoreVisualLayerOrder() {
         // Urutan lapisan tersimpan terpisah dari JSON clip. Pulihkan juga saat
@@ -14577,6 +14782,7 @@ class MainActivity : AppCompatActivity() {
         if (json.isNullOrBlank()) {
             restoreTextClips(null)
             restoreEffectClips(null)
+            restoreMotionGraphicClips(null)
             overlayVideoClips.clear()
                     OverlayGopIndexCache.retainSources(emptySet())
             return
@@ -14585,10 +14791,12 @@ class MainActivity : AppCompatActivity() {
             val root = JSONObject(json)
             restoreTextClips(root.optJSONArray("text")?.toString())
             restoreEffectClips(root.optJSONArray("effects")?.toString())
+            restoreMotionGraphicClips(root.optJSONArray("motionGraphic")?.toString())
             OverlayVideoCodec.decode(root.optJSONArray("overlayVideo")?.toString(), overlayVideoClips)
         }.onFailure {
             restoreTextClips(json)
             restoreEffectClips(null)
+            restoreMotionGraphicClips(null)
             overlayVideoClips.clear()
                     OverlayGopIndexCache.retainSources(emptySet())
         }
@@ -17127,9 +17335,34 @@ class MainActivity : AppCompatActivity() {
             val overlayAudioSequences = mutableListOf<EditedMediaItemSequence>()
 
 
-            // Snapshot teks dibuat sekali dan dirender pada input transparan terpisah.
-            // Ini memungkinkan urutan TEXT relatif terhadap OVERLAY diatur compositor.
-            val textOverlayEffect: OverlayEffect? = if (textClipManager.clips.isNotEmpty()) {
+            // Lottie composition disiapkan sekali sebelum frame worker berjalan.
+            val exportMotionSnapshots = motionGraphicClips.mapNotNull { motion ->
+                val file = File(motion.jsonFilePath)
+                if (!file.isFile) return@mapNotNull null
+                val composition = motionGraphicCompositions[motion.jsonFilePath]
+                    ?: runCatching {
+                        LottieCompositionFactory.fromJsonInputStreamSync(
+                            file.inputStream(), motion.jsonFilePath
+                        ).value
+                    }.getOrNull()
+                    ?: return@mapNotNull null
+                motionGraphicCompositions[motion.jsonFilePath] = composition
+                ExportMotionGraphicSnapshot(
+                    composition = composition,
+                    startTimeMs = motion.startTimeMs,
+                    endTimeMs = motion.endTimeMs,
+                    positionX = motion.positionX,
+                    positionY = motion.positionY,
+                    scale = motion.scale,
+                    rotation = motion.rotation,
+                    opacity = motion.opacity
+                )
+            }
+
+            // Snapshot teks dan Lottie dirender bersama pada input transparan terpisah.
+            val textOverlayEffect: OverlayEffect? = if (
+                textClipManager.clips.isNotEmpty() || exportMotionSnapshots.isNotEmpty()
+            ) {
                 val exportTextSnapshot = textClipManager.clips.map { text ->
                 ExportTextSnapshot(
                 startTimeMs = text.startTimeMs,
@@ -17156,13 +17389,23 @@ class MainActivity : AppCompatActivity() {
                 autoCaptionSegment = text.autoCaptionSegment
                 )
                 }
-                if (exportTextSnapshot.isNotEmpty()) {
+                if (exportTextSnapshot.isNotEmpty() || exportMotionSnapshots.isNotEmpty()) {
                 val previewW = fontPickerAnchorView.width.coerceAtLeast(1).toFloat()
                 val previewH = fontPickerAnchorView.height.coerceAtLeast(1).toFloat()
                 val previewTextSize = previewTextOverlay.textSize
                 
                 
                 val overlay = object : CanvasOverlay(true) {
+                private val motionDrawables = exportMotionSnapshots.map { motion ->
+                    LottieDrawable().apply {
+                        setComposition(motion.composition)
+                        setBounds(
+                            0, 0,
+                            motion.composition.bounds.width().coerceAtLeast(1),
+                            motion.composition.bounds.height().coerceAtLeast(1)
+                        )
+                    }
+                }
                 private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 textAlign = Paint.Align.CENTER
                 style = Paint.Style.FILL
@@ -17305,6 +17548,31 @@ class MainActivity : AppCompatActivity() {
                 textPaint.shader = null
                 textPaint.style = Paint.Style.FILL
                 textPaint.clearShadowLayer()
+                }
+
+                exportMotionSnapshots.forEachIndexed { index, motion ->
+                    if (globalMs < motion.startTimeMs || globalMs >= motion.endTimeMs) return@forEachIndexed
+                    val drawable = motionDrawables[index]
+                    val progress = ((globalMs - motion.startTimeMs).toFloat() /
+                        (motion.endTimeMs - motion.startTimeMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    drawable.setProgress(progress)
+                    drawable.setAlpha((255f * motion.opacity.coerceIn(0f, 1f)).toInt())
+                    val bounds = motion.composition.bounds
+                    val maxDimension = maxOf(bounds.width(), bounds.height()).coerceAtLeast(1)
+                    val targetSize = minOf(canvas.width, canvas.height) * 0.55f *
+                        motion.scale.coerceIn(0.1f, 4f)
+                    val fitScale = targetSize / maxDimension.toFloat()
+                    val centerX = canvas.width / 2f + motion.positionX * sx
+                    val centerY = canvas.height / 2f + motion.positionY * sy
+                    canvas.save()
+                    canvas.rotate(motion.rotation, centerX, centerY)
+                    canvas.translate(
+                        centerX - bounds.width() * fitScale / 2f,
+                        centerY - bounds.height() * fitScale / 2f
+                    )
+                    canvas.scale(fitScale, fitScale)
+                    drawable.draw(canvas)
+                    canvas.restore()
                 }
                 } catch (_: Exception) {
                 // Error gambar satu frame tidak boleh menghentikan ekspor.
