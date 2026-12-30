@@ -13885,11 +13885,164 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleSelectedTextStyle() {
+    private fun showTextStylePanel() {
         val clip = selectedTextClip() ?: return
-        pushUndoSnapshot(); clip.bold = !clip.bold
-        updateTextPreview(); saveCurrentProject()
-        Toast.makeText(this, if (clip.bold) "Teks tebal" else "Teks normal", Toast.LENGTH_SHORT).show()
+        val original = listOf(
+            clip.strokeWidth, clip.strokeColor, clip.gradientEnabled,
+            clip.gradientStartColor, clip.gradientEndColor, clip.bold
+        )
+        var strokeWidth = clip.strokeWidth
+        var strokeColor = clip.strokeColor
+        var gradientEnabled = clip.gradientEnabled
+        var gradientStart = clip.gradientStartColor
+        var gradientEnd = clip.gradientEndColor
+        var bold = clip.bold
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(22, 22, 22))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.rgb(58, 58, 58))
+            }
+        }
+        val subtitle = TextView(this).apply {
+            text = "Atur outline, gradient, dan ketebalan teks."
+            textSize = 12f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 0, 0, dp(8))
+        }
+        root.addView(subtitle)
+        val widthLabel = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.WHITE)
+        }
+        val widthSeek = SeekBar(this).apply {
+            max = 16
+            progress = (strokeWidth * 2f).toInt().coerceIn(0, 16)
+            progressTintList = android.content.res.ColorStateList.valueOf(green)
+            thumbTintList = android.content.res.ColorStateList.valueOf(green)
+        }
+        fun updateLabel() {
+            widthLabel.text = "Ketebalan outline: %.1f".format(widthSeek.progress / 2f)
+        }
+        updateLabel()
+        root.addView(widthLabel)
+        root.addView(widthSeek, LinearLayout.LayoutParams(-1, dp(38)))
+
+        fun actionButton(label: String): TextView = TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(38, 38, 38))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(72, 72, 72))
+            }
+        }
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val outlineColorButton = actionButton("Warna outline")
+        val gradientButton = actionButton(if (gradientEnabled) "Gradient: ON" else "Gradient: OFF")
+        row1.addView(outlineColorButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        row1.addView(gradientButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
+        root.addView(row1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val gradientPresetButton = actionButton("Warna gradient")
+        val boldButton = actionButton(if (bold) "Tebal: ON" else "Tebal: OFF")
+        row2.addView(gradientPresetButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        row2.addView(boldButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
+        root.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+
+        val outlineColors = listOf(Color.BLACK, Color.WHITE, 0xFF18D58A.toInt(), 0xFFFFC107.toInt())
+        var outlineIndex = outlineColors.indexOf(strokeColor).coerceAtLeast(0)
+        val gradients = listOf(
+            Color.WHITE to 0xFF18D58A.toInt(),
+            0xFFFFD54F.toInt() to 0xFFFF5252.toInt(),
+            0xFF80D8FF.toInt() to 0xFFB388FF.toInt()
+        )
+        var gradientIndex = gradients.indexOf(gradientStart to gradientEnd).coerceAtLeast(0)
+
+        fun preview() {
+            clip.strokeWidth = strokeWidth
+            clip.strokeColor = strokeColor
+            clip.gradientEnabled = gradientEnabled
+            clip.gradientStartColor = gradientStart
+            clip.gradientEndColor = gradientEnd
+            clip.bold = bold
+            updateTextPreview()
+        }
+        widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                strokeWidth = value / 2f
+                updateLabel()
+                preview()
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        outlineColorButton.setOnClickListener {
+            outlineIndex = (outlineIndex + 1) % outlineColors.size
+            strokeColor = outlineColors[outlineIndex]
+            preview()
+        }
+        gradientButton.setOnClickListener {
+            gradientEnabled = !gradientEnabled
+            gradientButton.text = if (gradientEnabled) "Gradient: ON" else "Gradient: OFF"
+            preview()
+        }
+        gradientPresetButton.setOnClickListener {
+            gradientIndex = (gradientIndex + 1) % gradients.size
+            gradientStart = gradients[gradientIndex].first
+            gradientEnd = gradients[gradientIndex].second
+            gradientEnabled = true
+            gradientButton.text = "Gradient: ON"
+            preview()
+        }
+        boldButton.setOnClickListener {
+            bold = !bold
+            boldButton.text = if (bold) "Tebal: ON" else "Tebal: OFF"
+            preview()
+        }
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Gaya Teks")
+            .setView(root)
+            .setNegativeButton("Batal") { _, _ ->
+                clip.strokeWidth = original[0] as Float
+                clip.strokeColor = original[1] as Int
+                clip.gradientEnabled = original[2] as Boolean
+                clip.gradientStartColor = original[3] as Int
+                clip.gradientEndColor = original[4] as Int
+                clip.bold = original[5] as Boolean
+                updateTextPreview()
+            }
+            .setPositiveButton("Terapkan") { _, _ ->
+                clip.strokeWidth = original[0] as Float
+                clip.strokeColor = original[1] as Int
+                clip.gradientEnabled = original[2] as Boolean
+                clip.gradientStartColor = original[3] as Int
+                clip.gradientEndColor = original[4] as Int
+                clip.bold = original[5] as Boolean
+                pushUndoSnapshot()
+                preview()
+                saveCurrentProject()
+            }
+            .create()
+        dialog.setOnCancelListener {
+            clip.strokeWidth = original[0] as Float
+            clip.strokeColor = original[1] as Int
+            clip.gradientEnabled = original[2] as Boolean
+            clip.gradientStartColor = original[3] as Int
+            clip.gradientEndColor = original[4] as Int
+            clip.bold = original[5] as Boolean
+            updateTextPreview()
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     }
 
     private fun showTextOpacityDialog() {
