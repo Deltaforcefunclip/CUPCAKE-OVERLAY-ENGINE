@@ -14081,7 +14081,8 @@ class MainActivity : AppCompatActivity() {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
             val overallSelected = category == "Animasi keseluruhan"
-            range.visibility = if (overallSelected) View.GONE else View.VISIBLE
+            // Ruang slider tetap ada pada semua kategori supaya posisi kategori terkunci.
+            range.visibility = if (overallSelected) View.INVISIBLE else View.VISIBLE
             rangeTitle.visibility = range.visibility
             // Slot pengaturan dipertahankan agar daftar kategori tidak bergeser.
             rangePercentRow.visibility = range.visibility
@@ -14120,7 +14121,8 @@ class MainActivity : AppCompatActivity() {
             clip.text=draftText
             nativeTextConfigs[clip.id]=configNow()
             updateRangeText()
-            updateTextPreview()
+            runCatching { updateTextPreview() }
+                .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Gagal memperbarui preview gaya", it) }
         }
         input.addTextChangedListener(object:android.text.TextWatcher {
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
@@ -14166,7 +14168,8 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 if(!dialog.isShowing || isDestroyed) return
                 textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
-                updateTextPreview(force=true)
+                runCatching { updateTextPreview(force=true) }
+                    .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Preview animasi gaya gagal", it) }
                 // Kurangi beban render sambil menjaga preview animasi tetap halus.
                 handler.postDelayed(this,50L)
             }
