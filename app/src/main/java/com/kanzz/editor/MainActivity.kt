@@ -13962,7 +13962,8 @@ class MainActivity : AppCompatActivity() {
         row2.addView(boldButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
         root.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
 
-        val savedEngine = nativeTextConfigs[clip.id] ?: CupcakeText.ClipConfig(
+        val originalNativeEngine = nativeTextConfigs[clip.id]
+        val savedEngine = originalNativeEngine ?: CupcakeText.ClipConfig(
             teks = clip.text,
             font = clip.fontName,
             durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
@@ -14096,17 +14097,23 @@ class MainActivity : AppCompatActivity() {
             preview()
         }
 
+        fun restoreOriginalStyle() {
+            clip.strokeWidth = original[0] as Float
+            clip.strokeColor = original[1] as Int
+            clip.gradientEnabled = original[2] as Boolean
+            clip.gradientStartColor = original[3] as Int
+            clip.gradientEndColor = original[4] as Int
+            clip.bold = original[5] as Boolean
+            if (originalNativeEngine == null) nativeTextConfigs.remove(clip.id)
+            else nativeTextConfigs[clip.id] = originalNativeEngine
+            updateTextPreview()
+        }
+
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Gaya Teks")
             .setView(root)
             .setNegativeButton("Batal") { _, _ ->
-                clip.strokeWidth = original[0] as Float
-                clip.strokeColor = original[1] as Int
-                clip.gradientEnabled = original[2] as Boolean
-                clip.gradientStartColor = original[3] as Int
-                clip.gradientEndColor = original[4] as Int
-                clip.bold = original[5] as Boolean
-                updateTextPreview()
+                restoreOriginalStyle()
             }
             .setPositiveButton("Terapkan") { _, _ ->
                 clip.strokeWidth = original[0] as Float
@@ -14120,15 +14127,7 @@ class MainActivity : AppCompatActivity() {
                 saveCurrentProject()
             }
             .create()
-        dialog.setOnCancelListener {
-            clip.strokeWidth = original[0] as Float
-            clip.strokeColor = original[1] as Int
-            clip.gradientEnabled = original[2] as Boolean
-            clip.gradientStartColor = original[3] as Int
-            clip.gradientEndColor = original[4] as Int
-            clip.bold = original[5] as Boolean
-            updateTextPreview()
-        }
+        dialog.setOnCancelListener { restoreOriginalStyle() }
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     }
