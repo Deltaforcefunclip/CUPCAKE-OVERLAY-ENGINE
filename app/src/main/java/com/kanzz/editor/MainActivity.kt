@@ -127,7 +127,12 @@ private data class ExportTextSnapshot(
     val zoomOutDurationMs: Long,
     val zoomInMode: Int,
     val zoomOutMode: Int,
-    val autoCaptionSegment: Boolean
+    val autoCaptionSegment: Boolean,
+    val strokeWidth: Float,
+    val strokeColor: Int,
+    val gradientEnabled: Boolean,
+    val gradientStartColor: Int,
+    val gradientEndColor: Int
 )
 
 data class VideoProject(
@@ -290,10 +295,10 @@ class MainActivity : AppCompatActivity() {
     private var selectedOverlayVideoClipId: String? = null
     private var overlaySelectionOverlay: OverlayVideoSelectionView? = null
     private lateinit var audioTimelineFrame: FrameLayout
-    private lateinit var previewTextOverlay: TextView
+    private lateinit var previewTextOverlay: StyledTextView
     private lateinit var textSelectionOverlay: View
     private lateinit var videoSelectionOverlay: View
-    private val additionalTextPreviewViews = mutableMapOf<String, TextView>()
+    private val additionalTextPreviewViews = mutableMapOf<String, StyledTextView>()
     private lateinit var thisTextTracksContainer: LinearLayout
     private lateinit var genericLayerPlaceholder: TextView
     private lateinit var fontPickerPanel: LinearLayout
@@ -3158,7 +3163,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         previewFrame.addView(videoSelectionOverlay, FrameLayout.LayoutParams(-1, -1))
-        previewTextOverlay = TextView(this).apply {
+        previewTextOverlay = StyledTextView(this).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
             setTextColor(Color.WHITE)
@@ -8662,7 +8667,7 @@ class MainActivity : AppCompatActivity() {
                             refreshOverlayVideoTracks(); saveCurrentProject(); updateToolMenu()
                         } else duplicateSelectedText()
                     }
-                    "Gaya" -> toggleSelectedTextStyle()
+                    "Gaya" -> showTextStylePanel()
                     "Animasi" -> showClipAnimationPopup()
                     "Opasitas" -> {
                         if (selectedOverlayVideoClipId != null) {
@@ -14154,6 +14159,11 @@ class MainActivity : AppCompatActivity() {
                 view.textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
             view.setTextColor(clip?.let { visualEffectTextColor(it.color, position) } ?: Color.WHITE)
+            view.outlineWidthPx = clip?.strokeWidth ?: 0f
+            view.outlineColor = clip?.strokeColor ?: Color.BLACK
+            view.gradientEnabled = clip?.gradientEnabled == true
+            view.gradientStartColor = clip?.gradientStartColor ?: Color.WHITE
+            view.gradientEndColor = clip?.gradientEndColor ?: 0xFF18D58A.toInt()
             val textGlow = if (clip != null) visualEffectTextGlow(position, resources.displayMetrics.density) else null
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
@@ -14194,7 +14204,7 @@ class MainActivity : AppCompatActivity() {
 
         additional.forEach { clip ->
             val view = additionalTextPreviewViews.getOrPut(clip.id) {
-                TextView(this).apply {
+                StyledTextView(this).apply {
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     textSize = 32f
@@ -14235,6 +14245,9 @@ class MainActivity : AppCompatActivity() {
                 put("positionX", clip.positionX); put("positionY", clip.positionY)
                 put("scale", clip.scale); put("rotation", clip.rotation)
                 put("color", clip.color); put("opacity", clip.opacity); put("bold", clip.bold)
+                put("strokeWidth", clip.strokeWidth.toDouble()); put("strokeColor", clip.strokeColor)
+                put("gradientEnabled", clip.gradientEnabled)
+                put("gradientStartColor", clip.gradientStartColor); put("gradientEndColor", clip.gradientEndColor)
                 put("zoomInDurationMs", clip.zoomInDurationMs); put("zoomOutDurationMs", clip.zoomOutDurationMs)
                 put("zoomInMode", clip.zoomInMode); put("zoomOutMode", clip.zoomOutMode)
                 put("autoCaptionSegment", clip.autoCaptionSegment)
@@ -14407,6 +14420,11 @@ class MainActivity : AppCompatActivity() {
                     color = item.optInt("color", Color.WHITE),
                     opacity = item.optDouble("opacity", 1.0).toFloat(),
                     bold = item.optBoolean("bold", true),
+                    strokeWidth = item.optDouble("strokeWidth", 0.0).toFloat().coerceIn(0f, 24f),
+                    strokeColor = item.optInt("strokeColor", Color.BLACK),
+                    gradientEnabled = item.optBoolean("gradientEnabled", false),
+                    gradientStartColor = item.optInt("gradientStartColor", Color.WHITE),
+                    gradientEndColor = item.optInt("gradientEndColor", 0xFF18D58A.toInt()),
                     zoomInDurationMs = item.optLong("zoomInDurationMs", 0L).coerceAtLeast(0L),
                     zoomOutDurationMs = item.optLong("zoomOutDurationMs", 0L).coerceAtLeast(0L),
                     zoomInMode = item.optInt("zoomInMode", 0).coerceIn(0, 1),
@@ -16931,7 +16949,12 @@ class MainActivity : AppCompatActivity() {
                 zoomOutDurationMs = text.zoomOutDurationMs,
                 zoomInMode = text.zoomInMode,
                 zoomOutMode = text.zoomOutMode,
-                autoCaptionSegment = text.autoCaptionSegment
+                autoCaptionSegment = text.autoCaptionSegment,
+                strokeWidth = text.strokeWidth,
+                strokeColor = text.strokeColor,
+                gradientEnabled = text.gradientEnabled,
+                gradientStartColor = text.gradientStartColor,
+                gradientEndColor = text.gradientEndColor
                 )
                 }
                 if (exportTextSnapshot.isNotEmpty()) {
@@ -17004,6 +17027,36 @@ class MainActivity : AppCompatActivity() {
                 val centerY = canvas.height / 2f + textClip.positionY * sy
                 canvas.save()
                 canvas.rotate(textClip.rotation, centerX, centerY)
+                if (textClip.strokeWidth > 0f) {
+                    textPaint.shader = null
+                    textPaint.style = Paint.Style.STROKE
+                    textPaint.strokeJoin = Paint.Join.ROUND
+                    textPaint.strokeWidth = textClip.strokeWidth * 2f * fontScale
+                    textPaint.color = textClip.strokeColor
+                    if (textClip.autoCaptionSegment) {
+                        val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
+                        val strokeLayoutPaint = android.text.TextPaint(textPaint).apply { textAlign = Paint.Align.LEFT }
+                        val strokeLayout = android.text.StaticLayout.Builder
+                            .obtain(textClip.text, 0, textClip.text.length, strokeLayoutPaint, maxTextWidth)
+                            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setMaxLines(2).build()
+                        val bottomY = canvas.height * 0.85f
+                        canvas.save(); canvas.translate(centerX - strokeLayout.width / 2f, bottomY - strokeLayout.height)
+                        strokeLayout.draw(canvas); canvas.restore()
+                    } else {
+                        val lines = textClip.text.split('\\n')
+                        val lineHeight = textPaint.fontSpacing
+                        val firstBaseline = centerY - ((lines.size - 1) * lineHeight / 2f) -
+                            (textPaint.ascent() + textPaint.descent()) / 2f
+                        lines.forEachIndexed { index, line -> canvas.drawText(line, centerX, firstBaseline + index * lineHeight, textPaint) }
+                    }
+                }
+                textPaint.style = Paint.Style.FILL
+                textPaint.strokeWidth = 0f
+                textPaint.color = visualEffectTextColor(textClip.color, globalMs)
+                textPaint.shader = if (textClip.gradientEnabled) android.graphics.LinearGradient(
+                    centerX - previewW * 0.35f, centerY, centerX + previewW * 0.35f, centerY,
+                    textClip.gradientStartColor, textClip.gradientEndColor, android.graphics.Shader.TileMode.CLAMP
+                ) else null
                 if (textClip.autoCaptionSegment) {
                     val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                     val layoutPaint = android.text.TextPaint(textPaint).apply {
@@ -17030,6 +17083,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 canvas.restore()
+                textPaint.shader = null
+                textPaint.style = Paint.Style.FILL
                 textPaint.clearShadowLayer()
                 }
                 } catch (_: Exception) {
