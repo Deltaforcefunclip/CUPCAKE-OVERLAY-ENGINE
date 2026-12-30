@@ -13947,8 +13947,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         root.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
-        val rangeTitle = label("Animasi masuk                              Animasi keluar")
-        rangeTitle.setPadding(dp(2), dp(8), 0, dp(2))
+        val rangeTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(8), dp(2), dp(2))
+        }
+        rangeTitle.addView(label("Animasi masuk"), LinearLayout.LayoutParams(0, -2, 1f))
+        rangeTitle.addView(label("Animasi keluar").apply { gravity = Gravity.END },
+            LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(rangeTitle)
         val rangeText = label("")
         lateinit var refreshPreview: () -> Unit
@@ -13986,7 +13992,11 @@ class MainActivity : AppCompatActivity() {
         val categoryButtons = mutableMapOf<String,TextView>()
         val cardsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val cardsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,dp(4),0,dp(4)) }
-        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
         val speedLabel = label("")
         val intensityLabel = label("")
         val speedBar = SeekBar(this).apply { max=275; progress=((speed-0.25f)*100).toInt().coerceIn(0,max); progressTintList=android.content.res.ColorStateList.valueOf(green); thumbTintList=android.content.res.ColorStateList.valueOf(green) }
@@ -14040,13 +14050,28 @@ class MainActivity : AppCompatActivity() {
             details.removeAllViews()
             if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
-                details.addView(speedLabel); details.addView(speedBar,LinearLayout.LayoutParams(-1,dp(34)))
-                details.addView(intensityLabel); details.addView(intensityBar,LinearLayout.LayoutParams(-1,dp(34)))
+                val speedColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(2), 0, dp(5), 0)
+                }
+                speedColumn.addView(speedLabel, LinearLayout.LayoutParams(-1, dp(20)))
+                speedColumn.addView(speedBar, LinearLayout.LayoutParams(-1, dp(30)))
+                val intensityColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(5), 0, dp(2), 0)
+                }
+                intensityColumn.addView(intensityLabel, LinearLayout.LayoutParams(-1, dp(20)))
+                intensityColumn.addView(intensityBar, LinearLayout.LayoutParams(-1, dp(30)))
+                details.addView(speedColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                details.addView(intensityColumn, LinearLayout.LayoutParams(0, -2, 1f))
             } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional")) {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
-            range.visibility=if(category=="Animasi keseluruhan") View.GONE else View.VISIBLE
-            rangeTitle.visibility=range.visibility; rangeText.visibility=range.visibility
+            val overallSelected = category == "Animasi keseluruhan"
+            range.visibility = if (overallSelected) View.GONE else View.VISIBLE
+            rangeTitle.visibility = range.visibility
+            rangeText.visibility = range.visibility
+            details.visibility = if (overallSelected || category !in listOf("Animasi masuk", "Animasi keluar", "Opsional")) View.VISIBLE else View.GONE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14056,21 +14081,25 @@ class MainActivity : AppCompatActivity() {
         }
         categoryScroll.addView(categoryRow)
         cardsScroll.addView(cardsRow)
+        root.addView(details, LinearLayout.LayoutParams(-1, dp(54)))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
-        root.addView(details,LinearLayout.LayoutParams(-1,-2))
-        val unitRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        unitRow.addView(label("Animasi berdasarkan"),LinearLayout.LayoutParams(0,dp(40),1f))
+        val unitColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), 0)
+        }
+        unitColumn.addView(label("Animasi berdasarkan"), LinearLayout.LayoutParams(-1, dp(20)))
         val unitSpinner=Spinner(this).apply {
             adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Huruf","Kata","Kalimat"))
             setSelection(when(unit){"kata"->1;"kalimat"->2;else->0})
         }
-        unitRow.addView(unitSpinner,LinearLayout.LayoutParams(dp(132),dp(42)))
-        root.addView(unitRow,LinearLayout.LayoutParams(-1,dp(44)))
+        unitColumn.addView(unitSpinner, LinearLayout.LayoutParams(-1, dp(38)))
+        root.addView(unitColumn, LinearLayout.LayoutParams(-1, dp(62)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END or Gravity.CENTER_VERTICAL }
         val cancel=button("BATAL"); val apply=button("TERAPKAN",true)
         actions.addView(cancel,LinearLayout.LayoutParams(dp(92),dp(40)).apply { marginEnd=dp(8) })
         actions.addView(apply,LinearLayout.LayoutParams(dp(104),dp(40)))
+        root.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(actions,LinearLayout.LayoutParams(-1,dp(44)))
         var ticker: Runnable? = null
         refreshPreview = {
