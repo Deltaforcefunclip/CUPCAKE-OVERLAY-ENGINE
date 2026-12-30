@@ -14301,7 +14301,7 @@ class MainActivity : AppCompatActivity() {
         // Clip terpilih tetap menjadi target transformasi. Clip aktif lain tetap
         // dirender sebagai TextView terpisah agar dua layer dapat tampil bersamaan.
         val primary = selected ?: activeClips.lastOrNull()
-        fun applyText(view: TextView, clip: TextClip?) {
+        fun applyText(view: StyledTextView, clip: TextClip?) {
             view.text = clip?.text ?: ""
             // Batas lebar konsisten dengan caption CapCut: 80% kanvas, maksimal dua baris.
             view.maxWidth = if (clip?.autoCaptionSegment == true)
@@ -14314,7 +14314,7 @@ class MainActivity : AppCompatActivity() {
                 view.textAlignment = View.TEXT_ALIGNMENT_CENTER
             }
             view.setTextColor(clip?.let { visualEffectTextColor(it.color, position) } ?: Color.WHITE)
-            view.outlineWidthPx = clip?.strokeWidth ?: 0f
+            view.outlineWidthPx = (clip?.strokeWidth ?: 0f) * resources.displayMetrics.density
             view.outlineColor = clip?.strokeColor ?: Color.BLACK
             view.gradientEnabled = clip?.gradientEnabled == true
             view.gradientStartColor = clip?.gradientStartColor ?: Color.WHITE
@@ -17186,8 +17186,9 @@ class MainActivity : AppCompatActivity() {
                     textPaint.shader = null
                     textPaint.style = Paint.Style.STROKE
                     textPaint.strokeJoin = Paint.Join.ROUND
-                    textPaint.strokeWidth = textClip.strokeWidth * 2f * fontScale
+                    textPaint.strokeWidth = textClip.strokeWidth * 2f * resources.displayMetrics.density * fontScale
                     textPaint.color = textClip.strokeColor
+                    textPaint.alpha = (Color.alpha(textClip.strokeColor) * textClip.opacity.coerceIn(0f, 1f)).toInt()
                     if (textClip.autoCaptionSegment) {
                         val maxTextWidth = (canvas.width * 0.80f).toInt().coerceAtLeast(1)
                         val strokeLayoutPaint = android.text.TextPaint(textPaint).apply { textAlign = Paint.Align.LEFT }
@@ -17198,7 +17199,7 @@ class MainActivity : AppCompatActivity() {
                         canvas.save(); canvas.translate(centerX - strokeLayout.width / 2f, bottomY - strokeLayout.height)
                         strokeLayout.draw(canvas); canvas.restore()
                     } else {
-                        val lines = textClip.text.split('\\n')
+                        val lines = textClip.text.split('\n')
                         val lineHeight = textPaint.fontSpacing
                         val firstBaseline = centerY - ((lines.size - 1) * lineHeight / 2f) -
                             (textPaint.ascent() + textPaint.descent()) / 2f
@@ -17208,6 +17209,7 @@ class MainActivity : AppCompatActivity() {
                 textPaint.style = Paint.Style.FILL
                 textPaint.strokeWidth = 0f
                 textPaint.color = visualEffectTextColor(textClip.color, globalMs)
+                textPaint.alpha = (Color.alpha(textClip.color) * textClip.opacity.coerceIn(0f, 1f)).toInt()
                 textPaint.shader = if (textClip.gradientEnabled) android.graphics.LinearGradient(
                     centerX - previewW * 0.35f, centerY, centerX + previewW * 0.35f, centerY,
                     textClip.gradientStartColor, textClip.gradientEndColor, android.graphics.Shader.TileMode.CLAMP
