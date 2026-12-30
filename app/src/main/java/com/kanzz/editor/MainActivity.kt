@@ -14471,6 +14471,7 @@ class MainActivity : AppCompatActivity() {
                     "IMPOR FILE JSON" -> pickMotionGraphicJson.launch(arrayOf("application/json", "text/plain"))
                     "HAPUS MOTION GRAPHIC" -> {
                         motionGraphicClips.clear()
+                        motionGraphicCompositions.clear()
                         motionGraphicPreviewView?.visibility = View.GONE
                         updateTextPreview()
                         saveCurrentProject()
@@ -14506,6 +14507,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadMotionGraphicFile(file: File, displayName: String) {
+        motionGraphicPreviewView?.visibility = View.GONE
         LottieCompositionFactory.fromJsonInputStream(file.inputStream(), file.absolutePath)
             .addListener { composition ->
                 val clip = MotionGraphicClip(
@@ -14515,6 +14517,7 @@ class MainActivity : AppCompatActivity() {
                     durationMs = composition.duration.coerceAtLeast(500L)
                 )
                 motionGraphicClips.clear()
+                motionGraphicCompositions.clear()
                 motionGraphicClips.add(clip)
                 motionGraphicCompositions[file.absolutePath] = composition
                 updateTextPreview()
@@ -14532,6 +14535,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun restoreMotionGraphicClips(json: String?) {
         motionGraphicClips.clear()
+        motionGraphicCompositions.clear()
         motionGraphicPreviewView?.visibility = View.GONE
         if (json.isNullOrBlank()) return
         runCatching {
@@ -14586,8 +14590,14 @@ class MainActivity : AppCompatActivity() {
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }.also { created ->
+            val selectionIndex = if (::textSelectionOverlay.isInitialized) {
+                previewFrameContainer.indexOfChild(textSelectionOverlay).coerceAtLeast(0)
+            } else {
+                previewFrameContainer.childCount
+            }
             previewFrameContainer.addView(
                 created,
+                selectionIndex,
                 FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER)
             )
             motionGraphicPreviewView = created
@@ -14610,7 +14620,7 @@ class MainActivity : AppCompatActivity() {
         view.scaleY = clip.scale
         view.rotation = clip.rotation
         view.alpha = clip.opacity
-        view.elevation = visualGroupElevation("TEXT") + dp(2)
+        view.elevation = 0f
         view.visibility = View.VISIBLE
     }
 
