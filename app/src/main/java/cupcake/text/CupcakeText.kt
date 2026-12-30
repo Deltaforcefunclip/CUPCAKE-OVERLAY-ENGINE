@@ -88,7 +88,8 @@ object CupcakeText {
         val keluar: FaseConfig = FaseConfig("naik", 1.5, "huruf"),
         val opsional: String = "none",
         val gaya: GayaConfig = GayaConfig(),
-        val bayangan: BayanganConfig = BayanganConfig()
+        val bayangan: BayanganConfig = BayanganConfig(),
+        val typeface: Typeface? = null
     )
 
     val contoh: ClipConfig = ClipConfig()
@@ -1702,7 +1703,7 @@ object CupcakeText {
         }
 
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = buatTypeface(FONT)
+            typeface = clip.typeface ?: buatTypeface(FONT)
             textAlign = Paint.Align.CENTER
         }
         renderInternal(waktuClip, canvas, basePaint)
