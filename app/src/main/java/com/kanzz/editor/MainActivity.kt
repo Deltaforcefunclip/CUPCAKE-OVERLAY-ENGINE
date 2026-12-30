@@ -299,6 +299,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var audioTimelineFrame: FrameLayout
     private lateinit var previewTextOverlay: StyledTextView
     private val nativeTextConfigs = mutableMapOf<String, CupcakeText.ClipConfig>()
+    private var textStylePreviewTimeSeconds: Double? = null
     private lateinit var textSelectionOverlay: View
     private lateinit var videoSelectionOverlay: View
     private val additionalTextPreviewViews = mutableMapOf<String, StyledTextView>()
@@ -13892,244 +13893,256 @@ class MainActivity : AppCompatActivity() {
 
     private fun showTextStylePanel() {
         val clip = selectedTextClip() ?: return
-        val original = listOf(
-            clip.strokeWidth, clip.strokeColor, clip.gradientEnabled,
-            clip.gradientStartColor, clip.gradientEndColor, clip.bold
-        )
-        var strokeWidth = clip.strokeWidth
-        var strokeColor = clip.strokeColor
-        var gradientEnabled = clip.gradientEnabled
-        var gradientStart = clip.gradientStartColor
-        var gradientEnd = clip.gradientEndColor
-        var bold = clip.bold
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(8))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(22, 22, 22))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), Color.rgb(58, 58, 58))
-            }
-        }
-        val subtitle = TextView(this).apply {
-            text = "Atur outline, gradient, dan ketebalan teks."
-            textSize = 12f
-            setTextColor(Color.LTGRAY)
-            setPadding(0, 0, 0, dp(8))
-        }
-        root.addView(subtitle)
-        val widthLabel = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.WHITE)
-        }
-        val widthSeek = SeekBar(this).apply {
-            max = 16
-            progress = (strokeWidth * 2f).toInt().coerceIn(0, 16)
-            progressTintList = android.content.res.ColorStateList.valueOf(green)
-            thumbTintList = android.content.res.ColorStateList.valueOf(green)
-        }
-        fun updateLabel() {
-            widthLabel.text = "Ketebalan outline: %.1f".format(widthSeek.progress / 2f)
-        }
-        updateLabel()
-        root.addView(widthLabel)
-        root.addView(widthSeek, LinearLayout.LayoutParams(-1, dp(38)))
-
-        fun actionButton(label: String): TextView = TextView(this).apply {
-            text = label
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.rgb(38, 38, 38))
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.rgb(72, 72, 72))
-            }
-        }
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val outlineColorButton = actionButton("Warna outline")
-        val gradientButton = actionButton(if (gradientEnabled) "Gradient: ON" else "Gradient: OFF")
-        row1.addView(outlineColorButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        row1.addView(gradientButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
-        root.addView(row1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val gradientPresetButton = actionButton("Warna gradient")
-        val boldButton = actionButton(if (bold) "Tebal: ON" else "Tebal: OFF")
-        row2.addView(gradientPresetButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        row2.addView(boldButton, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
-        root.addView(row2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-
-        val originalNativeEngine = nativeTextConfigs[clip.id]
-        val savedEngine = originalNativeEngine ?: CupcakeText.ClipConfig(
-            teks = clip.text,
-            font = clip.fontName,
-            durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
+        val originalText = clip.text
+        val originalStyle = listOf(clip.strokeWidth, clip.strokeColor, clip.gradientEnabled,
+            clip.gradientStartColor, clip.gradientEndColor, clip.bold)
+        val originalNative = nativeTextConfigs[clip.id]
+        val duration = clip.durationMs.coerceAtLeast(40L) / 1000.0
+        val base = originalNative ?: CupcakeText.ClipConfig(
+            teks = clip.text, font = clip.fontName, durasi = duration,
             masuk = CupcakeText.FaseConfig("jelly", 1.0, "huruf"),
             keseluruhan = CupcakeText.KeseluruhanConfig("wave", 1.0, 0.45),
             keluar = CupcakeText.FaseConfig("naik", 1.0, "huruf")
         )
-        var enterPreset = savedEngine.masuk.preset
-        var middlePreset = savedEngine.keseluruhan.preset
-        var exitPreset = savedEngine.keluar.preset
-        var specialStyle = savedEngine.opsional
-        var perUnit = savedEngine.masuk.per
-
-        fun addEngineSpinner(label: String, entries: List<CupcakeText.ItemDaftar>, selected: String): Spinner {
-            val group = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(5), 0, dp(2))
+        var draftText = clip.text
+        var enter = base.masuk.preset
+        var middle = base.keseluruhan.preset
+        var leave = base.keluar.preset
+        var special = base.opsional
+        var unit = base.masuk.per
+        var enterPct = (base.masuk.durasi?.div(duration)?.times(100.0) ?: 20.0).toFloat().coerceIn(5f, 45f)
+        var leavePct = (100.0 - (base.keluar.durasi?.div(duration)?.times(100.0) ?: 20.0)).toFloat().coerceIn(55f, 95f)
+        var speed = base.keseluruhan.kecepatan.toFloat().coerceIn(0.25f, 3f)
+        var intensity = base.keseluruhan.intensitas.toFloat().coerceIn(0f, 2.5f)
+        var category = "Animasi masuk"
+        val dialog = android.app.Dialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(bg)
+                cornerRadii = floatArrayOf(dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), dp(16).toFloat(), 0f, 0f, 0f, 0f)
+                setStroke(dp(1), Color.rgb(55, 55, 55))
             }
-            group.addView(TextView(this).apply {
-                text = label
-                textSize = 12f
-                setTextColor(Color.LTGRAY)
-            })
-            val spinner = Spinner(this).apply {
-                adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    entries.map { it.nama }
-                )
-                setSelection(entries.indexOfFirst { it.id == selected }.coerceAtLeast(0))
-            }
-            group.addView(spinner, LinearLayout.LayoutParams(-1, dp(42)))
-            root.addView(group, LinearLayout.LayoutParams(-1, -2))
-            return spinner
         }
-
-        val enterEntries = CupcakeText.daftar.masuk
-        val middleEntries = CupcakeText.daftar.keseluruhan
-        val exitEntries = CupcakeText.daftar.keluar
-        val specialEntries = CupcakeText.daftar.opsional
-        val unitEntries = listOf(
-            CupcakeText.ItemDaftar("huruf", "Per huruf"),
-            CupcakeText.ItemDaftar("kata", "Per kata"),
-            CupcakeText.ItemDaftar("kalimat", "Per kalimat")
+        fun label(value: String) = TextView(this).apply {
+            text = value; textSize = 11f; setTextColor(Color.LTGRAY)
+        }
+        fun button(value: String, active: Boolean = false) = TextView(this).apply {
+            text = value; textSize = 11f; gravity = Gravity.CENTER; maxLines = 2
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            setTextColor(if (active) Color.BLACK else Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (active) green else panel); cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), if (active) green else Color.rgb(66, 66, 66))
+            }
+        }
+        val input = EditText(this).apply {
+            setText(draftText); hint = "Tulis teks..."; textSize = 15f
+            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); maxLines = 2
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panel); cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(65, 65, 65))
+            }
+        }
+        root.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
+        val rangeTitle = label("Animasi masuk                              Animasi keluar")
+        rangeTitle.setPadding(dp(2), dp(8), 0, dp(2))
+        root.addView(rangeTitle)
+        val rangeText = label("")
+        val range = object : View(this) {
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            var activeHandle = 0
+            override fun onDraw(canvas: Canvas) {
+                val l = dp(12).toFloat(); val r = width - dp(12).toFloat(); val y = height / 2f
+                val x1 = l + (r-l) * enterPct / 100f
+                val x2 = l + (r-l) * leavePct / 100f
+                paint.color = Color.DKGRAY; paint.strokeWidth = dp(5).toFloat(); paint.strokeCap = Paint.Cap.ROUND
+                canvas.drawLine(l, y, r, y, paint)
+                paint.color = green; canvas.drawLine(x1, y, x2, y, paint)
+                canvas.drawCircle(x1, y, dp(9).toFloat(), paint); canvas.drawCircle(x2, y, dp(9).toFloat(), paint)
+                paint.color = Color.WHITE; canvas.drawCircle(x1, y, dp(3).toFloat(), paint); canvas.drawCircle(x2, y, dp(3).toFloat(), paint)
+            }
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                val l = dp(12).toFloat(); val r = width-dp(12).toFloat()
+                val v = (((event.x-l)/(r-l).coerceAtLeast(1f))*100f).coerceIn(0f,100f)
+                when(event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { activeHandle = if (kotlin.math.abs(v-enterPct) <= kotlin.math.abs(v-leavePct)) 0 else 1; return true }
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                        if(activeHandle==0) enterPct=v.coerceIn(5f,leavePct-10f) else leavePct=v.coerceIn(enterPct+10f,95f)
+                        refreshPreview(); invalidate(); return true
+                    }
+                }
+                return true
+            }
+        }
+        root.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
+        root.addView(rangeText)
+        val categories = listOf("Animasi masuk","Animasi keseluruhan","Animasi keluar","Warna & stroke","Bayangan","Spasi","Opsional","Preset")
+        val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val categoryButtons = mutableMapOf<String,TextView>()
+        val cardsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val cardsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,dp(4),0,dp(4)) }
+        val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val speedLabel = label("")
+        val intensityLabel = label("")
+        val speedBar = SeekBar(this).apply { max=275; progress=((speed-0.25f)*100).toInt().coerceIn(0,max); progressTintList=android.content.res.ColorStateList.valueOf(green); thumbTintList=android.content.res.ColorStateList.valueOf(green) }
+        val intensityBar = SeekBar(this).apply { max=250; progress=(intensity*100).toInt().coerceIn(0,max); progressTintList=android.content.res.ColorStateList.valueOf(green); thumbTintList=android.content.res.ColorStateList.valueOf(green) }
+        fun configNow() = base.copy(
+            teks=draftText, font=clip.fontName, durasi=duration,
+            masuk=base.masuk.copy(preset=enter,durasi=(duration*enterPct/100.0).coerceAtLeast(0.05),per=unit),
+            keseluruhan=base.keseluruhan.copy(preset=middle,kecepatan=speed.toDouble(),intensitas=intensity.toDouble()),
+            keluar=base.keluar.copy(preset=leave,durasi=(duration*(100f-leavePct)/100.0).coerceAtLeast(0.05),per=unit),
+            opsional=special
         )
-        val enterSpinner = addEngineSpinner("Animasi masuk", enterEntries, enterPreset)
-        val middleSpinner = addEngineSpinner("Animasi keseluruhan", middleEntries, middlePreset)
-        val exitSpinner = addEngineSpinner("Animasi keluar", exitEntries, exitPreset)
-        val specialSpinner = addEngineSpinner("Preset gaya khusus", specialEntries, specialStyle)
-        val unitSpinner = addEngineSpinner("Urutan animasi", unitEntries, perUnit)
-
-        val outlineColors = listOf(Color.BLACK, Color.WHITE, 0xFF18D58A.toInt(), 0xFFFFC107.toInt())
-        var outlineIndex = outlineColors.indexOf(strokeColor).coerceAtLeast(0)
-        val gradients = listOf(
-            Color.WHITE to 0xFF18D58A.toInt(),
-            0xFFFFD54F.toInt() to 0xFFFF5252.toInt(),
-            0xFF80D8FF.toInt() to 0xFFB388FF.toInt()
-        )
-        var gradientIndex = gradients.indexOf(gradientStart to gradientEnd).coerceAtLeast(0)
-
-        fun preview() {
-            val enter = enterEntries.getOrNull(enterSpinner.selectedItemPosition)?.id ?: enterPreset
-            val middle = middleEntries.getOrNull(middleSpinner.selectedItemPosition)?.id ?: middlePreset
-            val exit = exitEntries.getOrNull(exitSpinner.selectedItemPosition)?.id ?: exitPreset
-            val special = specialEntries.getOrNull(specialSpinner.selectedItemPosition)?.id ?: specialStyle
-            val unit = unitEntries.getOrNull(unitSpinner.selectedItemPosition)?.id ?: perUnit
-            enterPreset = enter
-            middlePreset = middle
-            exitPreset = exit
-            specialStyle = special
-            perUnit = unit
-            nativeTextConfigs[clip.id] = savedEngine.copy(
-                teks = clip.text,
-                font = clip.fontName,
-                durasi = clip.durationMs.coerceAtLeast(40L) / 1000.0,
-                masuk = savedEngine.masuk.copy(preset = enter, per = unit),
-                keseluruhan = savedEngine.keseluruhan.copy(preset = middle),
-                keluar = savedEngine.keluar.copy(preset = exit, per = unit),
-                opsional = special
-            )
-            clip.strokeWidth = strokeWidth
-            clip.strokeColor = strokeColor
-            clip.gradientEnabled = gradientEnabled
-            clip.gradientStartColor = gradientStart
-            clip.gradientEndColor = gradientEnd
-            clip.bold = bold
+        fun updateRangeText() { rangeText.text = "Masuk " + enterPct.toInt() + "%     Keluar " + (100f-leavePct).toInt() + "%" }
+        fun renderCards() {
+            cardsRow.removeAllViews()
+            val entries = when(category) {
+                "Animasi masuk" -> CupcakeText.daftar.masuk
+                "Animasi keseluruhan" -> CupcakeText.daftar.keseluruhan
+                "Animasi keluar" -> CupcakeText.daftar.keluar
+                "Opsional" -> CupcakeText.daftar.opsional
+                else -> emptyList()
+            }
+            val selected = when(category) {
+                "Animasi masuk" -> enter; "Animasi keseluruhan" -> middle
+                "Animasi keluar" -> leave; "Opsional" -> special; else -> ""
+            }
+            entries.forEach { item ->
+                val card = LinearLayout(this).apply {
+                    orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; setPadding(dp(5),dp(4),dp(5),dp(4))
+                    background=android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if(item.id==selected) Color.rgb(39,62,54) else panel)
+                        cornerRadius=dp(8).toFloat(); setStroke(dp(1),if(item.id==selected) green else Color.rgb(65,65,65))
+                    }
+                    isClickable=true
+                }
+                card.addView(TextView(this).apply { text="Aa"; textSize=22f; gravity=Gravity.CENTER; setTextColor(green) },LinearLayout.LayoutParams(-1,dp(38)))
+                card.addView(TextView(this).apply { text=item.nama; textSize=10f; gravity=Gravity.CENTER; maxLines=2; setTextColor(Color.WHITE) })
+                card.setOnClickListener {
+                    when(category) { "Animasi masuk" -> enter=item.id; "Animasi keseluruhan" -> middle=item.id; "Animasi keluar" -> leave=item.id; "Opsional" -> special=item.id }
+                    refreshPreview(); renderCards()
+                }
+                cardsRow.addView(card,LinearLayout.LayoutParams(dp(110),dp(80)).apply { marginEnd=dp(7) })
+            }
+            if(entries.isEmpty()) cardsRow.addView(label("Pengaturan kategori ini menyusul.").apply { setPadding(dp(4),dp(20),0,0) })
+        }
+        fun renderCategory() {
+            categoryButtons.forEach { (name,b) ->
+                val active=name==category
+                b.setTextColor(if(active) Color.BLACK else Color.WHITE)
+                (b.background as? android.graphics.drawable.GradientDrawable)?.setColor(if(active) green else panel)
+            }
+            details.removeAllViews()
+            if(category=="Animasi keseluruhan") {
+                speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
+                details.addView(speedLabel); details.addView(speedBar,LinearLayout.LayoutParams(-1,dp(34)))
+                details.addView(intensityLabel); details.addView(intensityBar,LinearLayout.LayoutParams(-1,dp(34)))
+            } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional")) {
+                details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
+            }
+            range.visibility=if(category=="Animasi keseluruhan") View.GONE else View.VISIBLE
+            rangeTitle.visibility=range.visibility; rangeText.visibility=range.visibility
+            updateRangeText(); renderCards()
+        }
+        categories.forEach { name ->
+            val b=button(name,name==category).apply { setOnClickListener { category=name; renderCategory() } }
+            categoryButtons[name]=b
+            categoryRow.addView(b,LinearLayout.LayoutParams(-2,dp(36)).apply { marginEnd=dp(6) })
+        }
+        categoryScroll.addView(categoryRow)
+        cardsScroll.addView(cardsRow)
+        root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
+        root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
+        root.addView(details,LinearLayout.LayoutParams(-1,-2))
+        val unitRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+        unitRow.addView(label("Animasi berdasarkan"),LinearLayout.LayoutParams(0,dp(40),1f))
+        val unitSpinner=Spinner(this).apply {
+            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Huruf","Kata","Kalimat"))
+            setSelection(when(unit){"kata"->1;"kalimat"->2;else->0})
+        }
+        unitRow.addView(unitSpinner,LinearLayout.LayoutParams(dp(132),dp(42)))
+        root.addView(unitRow,LinearLayout.LayoutParams(-1,dp(44)))
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END or Gravity.CENTER_VERTICAL }
+        val cancel=button("BATAL"); val apply=button("TERAPKAN",true)
+        actions.addView(cancel,LinearLayout.LayoutParams(dp(92),dp(40)).apply { marginEnd=dp(8) })
+        actions.addView(apply,LinearLayout.LayoutParams(dp(104),dp(40)))
+        root.addView(actions,LinearLayout.LayoutParams(-1,dp(44)))
+        var ticker: Runnable? = null
+        fun refreshPreview() {
+            clip.text=draftText
+            nativeTextConfigs[clip.id]=configNow()
+            updateRangeText()
             updateTextPreview()
         }
-        val engineSpinnerListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                preview()
-            }
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-        }
-        enterSpinner.onItemSelectedListener = engineSpinnerListener
-        middleSpinner.onItemSelectedListener = engineSpinnerListener
-        exitSpinner.onItemSelectedListener = engineSpinnerListener
-        specialSpinner.onItemSelectedListener = engineSpinnerListener
-        unitSpinner.onItemSelectedListener = engineSpinnerListener
-
-        widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
-                strokeWidth = value / 2f
-                updateLabel()
-                preview()
-            }
-            override fun onStartTrackingTouch(bar: SeekBar?) {}
-            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        input.addTextChangedListener(object:android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { draftText=s?.toString().orEmpty(); refreshPreview() }
+            override fun afterTextChanged(s:android.text.Editable?) {}
         })
-        outlineColorButton.setOnClickListener {
-            outlineIndex = (outlineIndex + 1) % outlineColors.size
-            strokeColor = outlineColors[outlineIndex]
-            preview()
+        speedBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b:SeekBar?,v:Int,fromUser:Boolean) { speed=0.25f+v/100f; speedLabel.text="Kecepatan: %.2f".format(speed); refreshPreview() }
+            override fun onStartTrackingTouch(b:SeekBar?) {}
+            override fun onStopTrackingTouch(b:SeekBar?) {}
+        })
+        intensityBar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b:SeekBar?,v:Int,fromUser:Boolean) { intensity=v/100f; intensityLabel.text="Intensitas: %.2f".format(intensity); refreshPreview() }
+            override fun onStartTrackingTouch(b:SeekBar?) {}
+            override fun onStopTrackingTouch(b:SeekBar?) {}
+        })
+        unitSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) {
+                unit=when(position){1->"kata";2->"kalimat";else->"huruf"}; refreshPreview()
+            }
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
         }
-        gradientButton.setOnClickListener {
-            gradientEnabled = !gradientEnabled
-            gradientButton.text = if (gradientEnabled) "Gradient: ON" else "Gradient: OFF"
-            preview()
-        }
-        gradientPresetButton.setOnClickListener {
-            gradientIndex = (gradientIndex + 1) % gradients.size
-            gradientStart = gradients[gradientIndex].first
-            gradientEnd = gradients[gradientIndex].second
-            gradientEnabled = true
-            gradientButton.text = "Gradient: ON"
-            preview()
-        }
-        boldButton.setOnClickListener {
-            bold = !bold
-            boldButton.text = if (bold) "Tebal: ON" else "Tebal: OFF"
-            preview()
-        }
-
-        fun restoreOriginalStyle() {
-            clip.strokeWidth = original[0] as Float
-            clip.strokeColor = original[1] as Int
-            clip.gradientEnabled = original[2] as Boolean
-            clip.gradientStartColor = original[3] as Int
-            clip.gradientEndColor = original[4] as Int
-            clip.bold = original[5] as Boolean
-            if (originalNativeEngine == null) nativeTextConfigs.remove(clip.id)
-            else nativeTextConfigs[clip.id] = originalNativeEngine
+        val scroll=ScrollView(this).apply { isFillViewport=true; addView(root) }
+        dialog.setContentView(scroll)
+        dialog.setOnDismissListener {
+            ticker?.let { handler.removeCallbacks(it) }
+            textStylePreviewTimeSeconds=null
             updateTextPreview()
         }
-
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Gaya Teks")
-            .setView(root)
-            .setNegativeButton("Batal") { _, _ ->
-                restoreOriginalStyle()
-            }
-            .setPositiveButton("Terapkan") { _, _ ->
-                clip.strokeWidth = original[0] as Float
-                clip.strokeColor = original[1] as Int
-                clip.gradientEnabled = original[2] as Boolean
-                clip.gradientStartColor = original[3] as Int
-                clip.gradientEndColor = original[4] as Int
-                clip.bold = original[5] as Boolean
-                pushUndoSnapshot()
-                preview()
-                saveCurrentProject()
-            }
-            .create()
-        dialog.setOnCancelListener { restoreOriginalStyle() }
         dialog.show()
-        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent); setGravity(Gravity.BOTTOM)
+            val xy=IntArray(2); previewFrameContainer.getLocationOnScreen(xy)
+            val h=(resources.displayMetrics.heightPixels-(xy[1]+previewFrameContainer.height)).coerceAtLeast(dp(320))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT,h)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        val started=SystemClock.uptimeMillis()
+        val previewDuration=clip.durationMs.coerceAtLeast(40L)
+        ticker=object:Runnable {
+            override fun run() {
+                if(!dialog.isShowing || isDestroyed) return
+                textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
+                updateTextPreview(force=true)
+                handler.postDelayed(this,33L)
+            }
+        }
+        textStylePreviewTimeSeconds=0.0
+        handler.post(ticker!!)
+        cancel.setOnClickListener {
+            clip.text=originalText
+            clip.strokeWidth=originalStyle[0] as Float; clip.strokeColor=originalStyle[1] as Int
+            clip.gradientEnabled=originalStyle[2] as Boolean; clip.gradientStartColor=originalStyle[3] as Int
+            clip.gradientEndColor=originalStyle[4] as Int; clip.bold=originalStyle[5] as Boolean
+            if(originalNative==null) nativeTextConfigs.remove(clip.id) else nativeTextConfigs[clip.id]=originalNative
+            dialog.dismiss()
+        }
+        apply.setOnClickListener {
+            pushUndoSnapshot()
+            clip.text=draftText
+            nativeTextConfigs[clip.id]=configNow()
+            saveCurrentProject()
+            dialog.dismiss()
+        }
+        renderCategory()
+        refreshPreview()
     }
 
     private fun showTextOpacityDialog() {
@@ -14459,7 +14472,7 @@ class MainActivity : AppCompatActivity() {
             }
             view.setNativeEnginePreview(
                 nativeTextConfig,
-                clip?.let { (position - it.startTimeMs).coerceAtLeast(0L) / 1000.0 } ?: 0.0
+                clip?.let { if (it.id == selectedTextClipId) textStylePreviewTimeSeconds ?: ((position - it.startTimeMs).coerceAtLeast(0L) / 1000.0) else (position - it.startTimeMs).coerceAtLeast(0L) / 1000.0 } ?: 0.0
             )
             view.visibility = if (clip == null) View.GONE else View.VISIBLE
             val animatedScale = clip?.let {
