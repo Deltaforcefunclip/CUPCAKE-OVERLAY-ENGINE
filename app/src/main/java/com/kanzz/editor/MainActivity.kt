@@ -13962,7 +13962,7 @@ class MainActivity : AppCompatActivity() {
             preview.gradientStartColor = clip.gradientStartColor
             preview.gradientEndColor = clip.gradientEndColor
             preview.shadowRadiusPx = clip.shadowRadius * resources.displayMetrics.density
-            preview.shadowColor = clip.shadowColor
+            preview.shadowColorValue = clip.shadowColor
             preview.invalidate()
         }
         fun preset(label: String, apply: () -> Unit) = TextView(this).apply {
@@ -14380,14 +14380,14 @@ class MainActivity : AppCompatActivity() {
                 styled.gradientStartColor = clip?.gradientStartColor ?: Color.WHITE
                 styled.gradientEndColor = clip?.gradientEndColor ?: Color.rgb(24, 213, 138)
                 styled.shadowRadiusPx = clip?.let { it.shadowRadius * resources.displayMetrics.density } ?: dp(3).toFloat()
-                styled.shadowColor = clip?.shadowColor ?: Color.BLACK
+                styled.shadowColorValue = clip?.shadowColor ?: Color.BLACK
             }
             val textGlow = if (clip != null) visualEffectTextGlow(position, resources.displayMetrics.density) else null
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
                 (view as? StyledTextView)?.apply {
                     shadowRadiusPx = textGlow.first
-                    shadowColor = textGlow.second
+                    shadowColorValue = textGlow.second
                 }
             } else {
                 view.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
