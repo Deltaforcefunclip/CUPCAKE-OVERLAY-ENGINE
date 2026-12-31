@@ -14076,6 +14076,8 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(2), 0, dp(5), 0)
                 }
+                (speedLabel.parent as? ViewGroup)?.removeView(speedLabel)
+                (speedBar.parent as? ViewGroup)?.removeView(speedBar)
                 speedColumn.addView(speedLabel, LinearLayout.LayoutParams(-1, dp(20)))
                 speedColumn.addView(speedBar, LinearLayout.LayoutParams(-1, dp(30)))
                 val intensityColumn = LinearLayout(this).apply {
@@ -14083,6 +14085,8 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(5), 0, dp(2), 0)
                 }
+                (intensityLabel.parent as? ViewGroup)?.removeView(intensityLabel)
+                (intensityBar.parent as? ViewGroup)?.removeView(intensityBar)
                 intensityColumn.addView(intensityLabel, LinearLayout.LayoutParams(-1, dp(20)))
                 intensityColumn.addView(intensityBar, LinearLayout.LayoutParams(-1, dp(30)))
                 details.addView(speedColumn, LinearLayout.LayoutParams(0, -1, 1f))
