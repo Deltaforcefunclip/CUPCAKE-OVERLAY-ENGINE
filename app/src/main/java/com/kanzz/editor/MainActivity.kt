@@ -14656,22 +14656,19 @@ class MainActivity : AppCompatActivity() {
                         durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
                         masuk = CupcakeText.FaseConfig("none", 1.0, "huruf"),
                         keseluruhan = CupcakeText.KeseluruhanConfig("none", 1.0, 0.45),
-                        keluar = CupcakeText.FaseConfig("none", 1.0, "huruf")
+                        keluar = CupcakeText.FaseConfig("none", 1.0, "huruf"),
+                        gaya = CupcakeText.GayaConfig(
+                            isi = if (item.gradientEnabled) "gradient" else "solid",
+                            warna = toHex(item.color),
+                            warna2 = toHex(item.gradientEndColor),
+                            stroke = CupcakeText.StrokeConfig(toHex(item.strokeColor), item.strokeWidth)
+                        )
                     )
                 }
                 saved.copy(
                     teks = item.text,
                     font = item.fontName,
                     durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
-                    gaya = saved.gaya.copy(
-                        isi = if (item.gradientEnabled) "gradient" else "solid",
-                        warna = toHex(visualEffectTextColor(item.color, position)),
-                        warna2 = toHex(item.gradientEndColor),
-                        stroke = CupcakeText.StrokeConfig(
-                            toHex(item.strokeColor),
-                            item.strokeWidth * density
-                        )
-                    ),
                     bayangan = saved.bayangan.copy(
                         x = dp(1).toFloat(),
                         y = dp(2).toFloat(),
