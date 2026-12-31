@@ -14019,7 +14019,7 @@ class MainActivity : AppCompatActivity() {
         val cardsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val cardsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,dp(4),0,dp(4)) }
         val details = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
         }
@@ -14128,10 +14128,12 @@ class MainActivity : AppCompatActivity() {
                     }
                     return b
                 }
-                val colorRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-                colorRow.addView(colorControl("Warna",fillColor){fillColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(4) })
-                colorRow.addView(colorControl("Gradient",gradientColor){gradientColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(4) })
-                colorRow.addView(colorControl("Stroke",strokeColor){strokeColor=it},LinearLayout.LayoutParams(0,dp(38),1f))
+                val colorRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+                colorRow.addView(colorControl("Warna isi",fillColor){fillColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(5) })
+                if(fillMode!="solid") {
+                    colorRow.addView(colorControl("Warna 2",gradientColor){gradientColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(5) })
+                }
+                colorRow.addView(colorControl("Warna stroke",strokeColor){strokeColor=it},LinearLayout.LayoutParams(0,dp(38),1f))
                 details.addView(colorRow,LinearLayout.LayoutParams(-1,dp(42)))
                 val strokeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
                 val thicknessLabel=label("Tebal stroke: "+String.format("%.1f",strokeThickness))
@@ -14150,8 +14152,8 @@ class MainActivity : AppCompatActivity() {
                         override fun onStopTrackingTouch(b:SeekBar?) {}
                     })
                 }
-                strokeRow.addView(bar,LinearLayout.LayoutParams(0,dp(38),1f))
-                details.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(40)))
+                strokeRow.addView(bar,LinearLayout.LayoutParams(0,dp(42),1f))
+                details.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(44)))
             } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
@@ -14179,12 +14181,15 @@ class MainActivity : AppCompatActivity() {
             }
             val overallSelected = category == "Animasi keseluruhan"
             // Satu slot kontrol dipakai bergantian: rentang masuk/keluar atau dua slider keseluruhan.
-            range.visibility = if (overallSelected) View.GONE else View.VISIBLE
+            range.visibility = if (overallSelected || category=="Warna & stroke") View.GONE else View.VISIBLE
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected || category=="Warna & stroke") View.VISIBLE else View.GONE
             if(category=="Warna & stroke") {
-                range.visibility=View.GONE; rangeTitle.visibility=View.GONE; rangePercentRow.visibility=View.GONE
+                details.minimumHeight=dp(126)
+                details.requestLayout()
+            } else {
+                details.minimumHeight=0
             }
             unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
@@ -14196,9 +14201,9 @@ class MainActivity : AppCompatActivity() {
         }
         categoryScroll.addView(categoryRow)
         cardsScroll.addView(cardsRow)
-        controlSlot.addView(details, LinearLayout.LayoutParams(-1, dp(54)))
-        root.addView(controlSlot, LinearLayout.LayoutParams(-1, dp(76)))
+        controlSlot.addView(details, LinearLayout.LayoutParams(-1, dp(130)))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
+        root.addView(controlSlot, LinearLayout.LayoutParams(-1, dp(152)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
