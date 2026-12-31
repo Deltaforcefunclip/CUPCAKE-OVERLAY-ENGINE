@@ -13947,7 +13947,12 @@ class MainActivity : AppCompatActivity() {
                 setStroke(dp(1), Color.rgb(65, 65, 65))
             }
         }
-        root.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
+        val inputBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        inputBar.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
         val rangeTitle = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -14187,7 +14192,19 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(b:SeekBar?) {}
             override fun onStopTrackingTouch(b:SeekBar?) {}
         })
-        val scroll=ScrollView(this).apply { isFillViewport=true; addView(root) }
+        // Kolom teks berdiri sendiri di atas panel kontrol agar fokus keyboard
+        // tidak mengubah susunan internal panel animasi.
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        dialogContent.addView(inputBar, LinearLayout.LayoutParams(-1, dp(62)))
+        dialogContent.addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
+        val scroll=ScrollView(this).apply {
+            isFillViewport=true
+            isVerticalScrollBarEnabled=false
+            addView(dialogContent, ViewGroup.LayoutParams(-1, -1))
+        }
         dialog.setContentView(scroll)
         // Kunci perilaku keyboard sebelum window dialog ditampilkan: IME menumpang
         // di atas layar tanpa resize/pan terhadap panel animasi.
