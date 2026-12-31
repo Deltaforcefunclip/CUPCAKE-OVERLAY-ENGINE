@@ -9904,7 +9904,6 @@ class MainActivity : AppCompatActivity() {
             row.addView(seek)
             content.addView(row)
         }
-        lateinit var unitGroup: LinearLayout
         fun renderCategory() {
             content.removeAllViews()
             if (activeCategory == "CC") {
@@ -14067,6 +14066,7 @@ class MainActivity : AppCompatActivity() {
             }
             if(entries.isEmpty()) cardsRow.addView(label("Pengaturan kategori ini menyusul.").apply { setPadding(dp(4),dp(20),0,0) })
         }
+        lateinit var unitGroup: LinearLayout
         fun renderCategory() {
             categoryButtons.forEach { (name,b) ->
                 val active=name==category
