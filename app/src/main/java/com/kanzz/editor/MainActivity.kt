@@ -14030,6 +14030,9 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
         }
+        // Mode yang sedang diedit pada panel warna bersama.
+        var activeColorSetting = "solid"
+        var gradientTarget = "start"
         val controlArea = FrameLayout(this)
         val speedLabel = label("")
         val intensityLabel = label("")
@@ -14100,69 +14103,173 @@ class MainActivity : AppCompatActivity() {
             details.removeAllViews()
             colorPanel.removeAllViews()
             if(category=="Warna & stroke") {
-                val modeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-                listOf("Solid" to "solid","Gradient H" to "gradient","Gradient V" to "vertikal").forEach { (title,mode) ->
-                    modeRow.addView(button(title,fillMode==mode).apply {
-                        setOnClickListener { fillMode=mode; special="none"; refreshPreview(); renderCategory() }
-                    },LinearLayout.LayoutParams(0,dp(34),1f).apply { marginEnd=dp(4) })
+                val modes = listOf(
+                    "Solid" to "solid",
+                    "Stroke" to "stroke",
+                    "Gradient H" to "gradient",
+                    "Gradient V" to "vertikal"
+                )
+                val modeRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
-                colorPanel.addView(modeRow,LinearLayout.LayoutParams(-1,dp(38)))
-                fun colorControl(title:String, color:Int, update:(Int)->Unit): View {
-                    val b=button(title).apply {
-                        background=android.graphics.drawable.GradientDrawable().apply {
-                            setColor(color); cornerRadius=dp(7).toFloat(); setStroke(dp(1),Color.GRAY)
-                        }
-                        setOnClickListener {
-                            val edit=EditText(this@MainActivity).apply {
-                                setSingleLine(true); setText("#%06X".format(0xFFFFFF and color))
-                                setTextColor(Color.WHITE); hint="#RRGGBB"
+                modes.forEach { (title, mode) ->
+                    val selected = activeColorSetting == mode
+                    modeRow.addView(
+                        button(title, selected).apply {
+                            setPadding(dp(9), dp(6), dp(9), dp(6))
+                            setOnClickListener {
+                                activeColorSetting = mode
+                                if (mode != "stroke") fillMode = mode
+                                special = "none"
+                                refreshPreview()
+                                renderCategory()
                             }
-                            val choices=intArrayOf(Color.WHITE,Color.BLACK,0xFFFF5D8F.toInt(),0xFFFF3B30.toInt(),0xFFFFB000.toInt(),0xFFFFE23D.toInt(),0xFF39FF14.toInt(),0xFF2EC4B6.toInt(),0xFF00F0FF.toInt(),0xFF4D96FF.toInt(),0xFF8A63D2.toInt(),0xFFFF2FD0.toInt())
-                            val palette=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
-                            choices.forEach { c ->
-                                palette.addView(View(this@MainActivity).apply {
-                                    background=android.graphics.drawable.GradientDrawable().apply { setColor(c); cornerRadius=dp(4).toFloat() }
-                                    setOnClickListener { edit.setText("#%06X".format(0xFFFFFF and c)) }
-                                },LinearLayout.LayoutParams(dp(22),dp(26)).apply { marginEnd=dp(3) })
-                            }
-                            val content=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(8),dp(4),dp(8),dp(4)); addView(edit); addView(palette) }
-                            android.app.AlertDialog.Builder(this@MainActivity).setTitle(title).setView(content)
-                                .setNegativeButton("BATAL",null).setPositiveButton("PAKAI") { _,_ ->
-                                    val raw=edit.text.toString().trim()
-                                    val parsed=runCatching { Color.parseColor(if(raw.startsWith("#")) raw else "#"+raw) }.getOrNull()
-                                    if(parsed!=null) { update(parsed); special="none"; refreshPreview(); renderCategory() }
-                                    else android.widget.Toast.makeText(this@MainActivity,"Format warna tidak valid",android.widget.Toast.LENGTH_SHORT).show()
-                                }.show()
+                        },
+                        LinearLayout.LayoutParams(-2, dp(34)).apply {
+                            marginEnd = dp(5)
                         }
+                    )
+                }
+                colorPanel.addView(modeRow, LinearLayout.LayoutParams(-1, dp(38)))
+
+                // Gradient mempunyai dua titik warna; pilih titik yang akan
+                // diubah sebelum mengambil warna dari palet bersama.
+                if (activeColorSetting == "gradient" || activeColorSetting == "vertikal") {
+                    val targetRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
                     }
-                    return b
+                    listOf("Warna awal" to "start", "Warna akhir" to "end").forEach { (title, target) ->
+                        targetRow.addView(
+                            button(title, gradientTarget == target).apply {
+                                setPadding(dp(8), dp(4), dp(8), dp(4))
+                                setOnClickListener {
+                                    gradientTarget = target
+                                    renderCategory()
+                                }
+                            },
+                            LinearLayout.LayoutParams(-2, dp(28)).apply {
+                                marginEnd = dp(6)
+                            }
+                        )
+                    }
+                    colorPanel.addView(targetRow, LinearLayout.LayoutParams(-1, dp(30)))
                 }
-                val colorRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-                colorRow.addView(colorControl("Warna isi",fillColor){fillColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(5) })
-                if(fillMode!="solid") {
-                    colorRow.addView(colorControl("Warna 2",gradientColor){gradientColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(5) })
+
+                val sampleColors = intArrayOf(
+                    Color.WHITE, Color.BLACK, 0xFFFF5D8F.toInt(),
+                    0xFFFF3B30.toInt(), 0xFFFFB000.toInt(), 0xFFFFE23D.toInt(),
+                    0xFF39FF14.toInt(), 0xFF2EC4B6.toInt(), 0xFF00F0FF.toInt(),
+                    0xFF4D96FF.toInt(), 0xFF8A63D2.toInt(), 0xFFFF2FD0.toInt()
+                )
+                fun currentTargetColor(): Int = when (activeColorSetting) {
+                    "stroke" -> strokeColor
+                    "gradient", "vertikal" -> if (gradientTarget == "start") fillColor else gradientColor
+                    else -> fillColor
                 }
-                colorRow.addView(colorControl("Warna stroke",strokeColor){strokeColor=it},LinearLayout.LayoutParams(0,dp(38),1f))
-                colorPanel.addView(colorRow,LinearLayout.LayoutParams(-1,dp(42)))
-                val strokeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-                val thicknessLabel=label("Tebal stroke: "+String.format("%.1f",strokeThickness))
-                strokeRow.addView(thicknessLabel,LinearLayout.LayoutParams(dp(112),-2))
-                val bar=SeekBar(this).apply {
-                    max=200; progress=(strokeThickness*10).toInt()
-                    progressTintList=android.content.res.ColorStateList.valueOf(green)
-                    thumbTintList=android.content.res.ColorStateList.valueOf(green)
-                    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-                        override fun onProgressChanged(b:SeekBar?,v:Int,fromUser:Boolean) {
-                            strokeThickness=v/10f
-                            thicknessLabel.text="Tebal stroke: "+String.format("%.1f",strokeThickness)
-                            special="none"; refreshPreview()
+                fun applyTargetColor(color: Int) {
+                    when (activeColorSetting) {
+                        "stroke" -> strokeColor = color
+                        "gradient", "vertikal" -> {
+                            if (gradientTarget == "start") fillColor = color else gradientColor = color
                         }
-                        override fun onStartTrackingTouch(b:SeekBar?) {}
-                        override fun onStopTrackingTouch(b:SeekBar?) {}
-                    })
+                        else -> fillColor = color
+                    }
+                    special = "none"
+                    refreshPreview()
+                    renderCategory()
                 }
-                strokeRow.addView(bar,LinearLayout.LayoutParams(0,dp(42),1f))
-                colorPanel.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(44)))
+
+                val paletteRows = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+                sampleColors.chunked(6).forEach { rowColors ->
+                    val sampleRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    rowColors.forEach { color ->
+                        val sample = View(this).apply {
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(color)
+                                cornerRadius = dp(5).toFloat()
+                                setStroke(dp(2), if (currentTargetColor() == color) green else Color.GRAY)
+                            }
+                            contentDescription = "Pilih warna #%06X".format(0xFFFFFF and color)
+                            isClickable = true
+                            setOnClickListener { applyTargetColor(color) }
+                        }
+                        sampleRow.addView(
+                            sample,
+                            LinearLayout.LayoutParams(dp(30), dp(27)).apply {
+                                marginStart = dp(3)
+                                marginEnd = dp(3)
+                                topMargin = dp(2)
+                                bottomMargin = dp(2)
+                            }
+                        )
+                    }
+                    paletteRows.addView(sampleRow, LinearLayout.LayoutParams(-1, dp(31)))
+                }
+                colorPanel.addView(paletteRows, LinearLayout.LayoutParams(-1, dp(62)))
+
+                val customColorButton = button("Masukkan HEX").apply {
+                    setOnClickListener {
+                        val edit = EditText(this@MainActivity).apply {
+                            setSingleLine(true)
+                            setText("#%06X".format(0xFFFFFF and currentTargetColor()))
+                            setTextColor(Color.WHITE)
+                            hint = "#RRGGBB"
+                        }
+                        android.app.AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Warna kustom")
+                            .setView(edit)
+                            .setNegativeButton("BATAL", null)
+                            .setPositiveButton("PAKAI") { _, _ ->
+                                val raw = edit.text.toString().trim()
+                                val parsed = runCatching {
+                                    Color.parseColor(if (raw.startsWith("#")) raw else "#$raw")
+                                }.getOrNull()
+                                if (parsed != null) applyTargetColor(parsed)
+                                else android.widget.Toast.makeText(
+                                    this@MainActivity,
+                                    "Format warna tidak valid",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .show()
+                    }
+                }
+                colorPanel.addView(customColorButton, LinearLayout.LayoutParams(-2, dp(30)))
+
+                if (activeColorSetting == "stroke") {
+                    val strokeRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val thicknessLabel = label("Tebal stroke: " + String.format("%.1f", strokeThickness))
+                    strokeRow.addView(thicknessLabel, LinearLayout.LayoutParams(dp(112), -2))
+                    val bar = SeekBar(this).apply {
+                        max = 200
+                        progress = (strokeThickness * 10).toInt()
+                        progressTintList = android.content.res.ColorStateList.valueOf(green)
+                        thumbTintList = android.content.res.ColorStateList.valueOf(green)
+                        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(b: SeekBar?, v: Int, fromUser: Boolean) {
+                                strokeThickness = v / 10f
+                                thicknessLabel.text = "Tebal stroke: " + String.format("%.1f", strokeThickness)
+                                special = "none"
+                                refreshPreview()
+                            }
+                            override fun onStartTrackingTouch(b: SeekBar?) {}
+                            override fun onStopTrackingTouch(b: SeekBar?) {}
+                        })
+                    }
+                    strokeRow.addView(bar, LinearLayout.LayoutParams(0, dp(42), 1f))
+                    colorPanel.addView(strokeRow, LinearLayout.LayoutParams(-1, dp(44)))
+                }
             } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
