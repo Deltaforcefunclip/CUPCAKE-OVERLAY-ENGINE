@@ -14193,7 +14193,13 @@ class MainActivity : AppCompatActivity() {
                 Color.colorToHSV(currentTargetColor(), initialHsv)
                 var pickerHue = initialHsv[0]
                 var pickerValue = initialHsv[2]
-                var pickerPositionY = 1f - initialHsv[2]
+                // Posisi marker harus merupakan invers tepat dari pemetaan HSV
+                // pada bidang picker; rumus lama membuat marker meloncat setelah render.
+                var pickerPositionY = if (initialHsv[1] < 0.999f) {
+                    initialHsv[1] * 0.52f
+                } else {
+                    0.52f + (1f - initialHsv[2]) * 0.48f
+                }.coerceIn(0f, 1f)
                 val colorPicker = object : View(this) {
                     private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
                     private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -14244,10 +14250,35 @@ class MainActivity : AppCompatActivity() {
                     }
                     override fun onTouchEvent(event: MotionEvent): Boolean {
                         when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
-                                updateFromTouch(event.x.coerceIn(0f, width.toFloat()), event.y.coerceIn(0f, height.toFloat()))
+                            MotionEvent.ACTION_DOWN -> {
+                                parent?.requestDisallowInterceptTouchEvent(true)
+                                updateFromTouch(
+                                    event.x.coerceIn(0f, width.toFloat()),
+                                    event.y.coerceIn(0f, height.toFloat())
+                                )
                                 invalidate()
-                                if (event.actionMasked == MotionEvent.ACTION_UP) renderCategory()
+                                return true
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                updateFromTouch(
+                                    event.x.coerceIn(0f, width.toFloat()),
+                                    event.y.coerceIn(0f, height.toFloat())
+                                )
+                                invalidate()
+                                return true
+                            }
+                            MotionEvent.ACTION_UP -> {
+                                updateFromTouch(
+                                    event.x.coerceIn(0f, width.toFloat()),
+                                    event.y.coerceIn(0f, height.toFloat())
+                                )
+                                parent?.requestDisallowInterceptTouchEvent(false)
+                                invalidate()
+                                renderCategory()
+                                return true
+                            }
+                            MotionEvent.ACTION_CANCEL -> {
+                                parent?.requestDisallowInterceptTouchEvent(false)
                                 return true
                             }
                         }
@@ -14377,8 +14408,8 @@ class MainActivity : AppCompatActivity() {
             controlArea.layoutParams = controlArea.layoutParams.apply {
                 height = dp(when {
                     category == "Warna & stroke" -> when (activeColorSetting) {
-                        "stroke" -> 230
-                        else -> 205
+                        "stroke" -> 190
+                        else -> 175
                     }
                     overallSelected -> 64
                     else -> 76
@@ -14399,7 +14430,13 @@ class MainActivity : AppCompatActivity() {
         controlArea.addView(colorPanel, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(controlArea, LinearLayout.LayoutParams(-1, dp(76)))
-        root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
+        root.addView(
+            cardsScroll,
+            LinearLayout.LayoutParams(
+                -1,
+                dp(if (category == "Warna & stroke") 64 else 90)
+            )
+        )
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
             maxLines=1
