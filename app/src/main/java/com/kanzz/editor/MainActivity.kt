@@ -14441,7 +14441,7 @@ class MainActivity : AppCompatActivity() {
                     // Tinggi panel warna harus tetap sama saat berpindah Solid,
                     // Stroke, atau Gradient agar dialog tidak bergeser vertikal.
                     category == "Warna & stroke" -> 190
-                    overallSelected -> 64
+                    showRange || overallSelected -> 64
                     category == "Spasi" -> 190
                     else -> 76
                 })
