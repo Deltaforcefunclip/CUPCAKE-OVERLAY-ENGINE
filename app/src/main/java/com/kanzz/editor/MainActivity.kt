@@ -14198,6 +14198,28 @@ class MainActivity : AppCompatActivity() {
                     renderCategory()
                 }
 
+                // Solid/Stroke menampilkan kotak warna pada baris yang sama
+                // dengan swatch Gradient: tepat di atas bidang pemilih warna.
+                if (activeColorSetting != "gradient" && activeColorSetting != "vertikal") {
+                    val selectedColorRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val selectedColor = if (activeColorSetting == "stroke") strokeColor else fillColor
+                    val swatch = View(this).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(selectedColor)
+                            cornerRadius = dp(5).toFloat()
+                            setStroke(dp(2), green)
+                        }
+                        contentDescription = "Warna terpilih"
+                    }
+                    selectedColorRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    selectedColorRow.addView(swatch, LinearLayout.LayoutParams(dp(30), dp(24)))
+                    selectedColorRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    colorPanel.addView(selectedColorRow, LinearLayout.LayoutParams(-1, dp(32)))
+                }
+
                 // Satu bidang pemilih warna berbentuk kotak. Geser kiri-kanan
                 // untuk memilih hue dan atas-bawah untuk mengatur terang-gelap.
                 val initialHsv = FloatArray(3)
@@ -14305,51 +14327,6 @@ class MainActivity : AppCompatActivity() {
                         marginEnd = dp(2)
                     }
                 )
-
-                // Kotak hasil warna: satu untuk Solid/Stroke dan dua untuk
-                // Gradient. Ketuk kotak untuk menentukan warna yang diedit.
-                val selectedColorsRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER
-                }
-                val selectedTargets = when (activeColorSetting) {
-                    "gradient", "vertikal" -> listOf("start", "end")
-                    else -> listOf("single")
-                }
-                selectedTargets.forEach { target ->
-                    val targetColor = when (activeColorSetting) {
-                        "stroke" -> strokeColor
-                        "gradient", "vertikal" -> if (target == "start") fillColor else gradientColor
-                        else -> fillColor
-                    }
-                    val swatch = View(this).apply {
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(targetColor)
-                            cornerRadius = dp(5).toFloat()
-                            setStroke(dp(2), if (target == gradientTarget || target == "single") green else Color.GRAY)
-                        }
-                        contentDescription = if (target == "end") "Warna akhir gradient" else "Warna terpilih"
-                        isClickable = true
-                        setOnClickListener {
-                            if (target != "single") {
-                                gradientTarget = target
-                                renderCategory()
-                            }
-                        }
-
-                    }
-                    selectedColorsRow.addView(
-                        swatch,
-                        LinearLayout.LayoutParams(if (selectedTargets.size == 2) dp(34) else dp(42), dp(28)).apply {
-                            marginStart = dp(5)
-                            marginEnd = dp(5)
-                        }
-                    )
-                }
-                if (activeColorSetting != "gradient" && activeColorSetting != "vertikal") {
-                    colorPanel.addView(selectedColorsRow, LinearLayout.LayoutParams(-1, dp(34)))
-                }
-
 
                 if (activeColorSetting == "stroke") {
                     val strokeRow = LinearLayout(this).apply {
