@@ -14161,12 +14161,6 @@ class MainActivity : AppCompatActivity() {
                     colorPanel.addView(targetRow, LinearLayout.LayoutParams(-1, dp(30)))
                 }
 
-                val sampleColors = intArrayOf(
-                    Color.WHITE, Color.BLACK, 0xFFFF5D8F.toInt(),
-                    0xFFFF3B30.toInt(), 0xFFFFB000.toInt(), 0xFFFFE23D.toInt(),
-                    0xFF39FF14.toInt(), 0xFF2EC4B6.toInt(), 0xFF00F0FF.toInt(),
-                    0xFF4D96FF.toInt(), 0xFF8A63D2.toInt(), 0xFFFF2FD0.toInt()
-                )
                 fun currentTargetColor(): Int = when (activeColorSetting) {
                     "stroke" -> strokeColor
                     "gradient", "vertikal" -> if (gradientTarget == "start") fillColor else gradientColor
@@ -14185,40 +14179,135 @@ class MainActivity : AppCompatActivity() {
                     renderCategory()
                 }
 
-                val paletteRows = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                }
-                sampleColors.chunked(6).forEach { rowColors ->
-                    val sampleRow = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER
+                // Satu bidang pemilih warna berbentuk kotak. Geser kiri-kanan
+                // untuk memilih hue dan atas-bawah untuk mengatur terang-gelap.
+                val initialHsv = FloatArray(3)
+                Color.colorToHSV(currentTargetColor(), initialHsv)
+                var pickerHue = initialHsv[0]
+                var pickerValue = initialHsv[2]
+                val colorPicker = object : View(this) {
+                    private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    private val hueColors = intArrayOf(
+                        Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN,
+                        Color.BLUE, Color.MAGENTA, Color.RED
+                    )
+                    private fun updateFromTouch(x: Float, y: Float) {
+                        pickerHue = (x / width.coerceAtLeast(1) * 360f).coerceIn(0f, 360f)
+                        pickerValue = (1f - y / height.coerceAtLeast(1)).coerceIn(0.02f, 1f)
+                        val selected = Color.HSVToColor(floatArrayOf(pickerHue, 1f, pickerValue))
+                        applyTargetColor(selected)
                     }
-                    rowColors.forEach { color ->
-                        val sample = View(this).apply {
-                            background = android.graphics.drawable.GradientDrawable().apply {
-                                setColor(color)
-                                cornerRadius = dp(5).toFloat()
-                                setStroke(dp(2), if (currentTargetColor() == color) green else Color.GRAY)
-                            }
-                            contentDescription = "Pilih warna #%06X".format(0xFFFFFF and color)
-                            isClickable = true
-                            setOnClickListener { applyTargetColor(color) }
-                        }
-                        sampleRow.addView(
-                            sample,
-                            LinearLayout.LayoutParams(dp(30), dp(27)).apply {
-                                marginStart = dp(3)
-                                marginEnd = dp(3)
-                                topMargin = dp(2)
-                                bottomMargin = dp(2)
-                            }
+                    override fun onDraw(canvas: Canvas) {
+                        super.onDraw(canvas)
+                        huePaint.shader = android.graphics.LinearGradient(
+                            0f, 0f, width.toFloat(), 0f, hueColors, null,
+                            android.graphics.Shader.TileMode.CLAMP
                         )
+                        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(7).toFloat(), dp(7).toFloat(), huePaint)
+                        shadePaint.shader = android.graphics.LinearGradient(
+                            0f, 0f, 0f, height.toFloat(),
+                            intArrayOf(Color.TRANSPARENT, Color.BLACK), null,
+                            android.graphics.Shader.TileMode.CLAMP
+                        )
+                        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(7).toFloat(), dp(7).toFloat(), shadePaint)
+                        val markerX = width * pickerHue / 360f
+                        val markerY = height * (1f - pickerValue)
+                        markerPaint.style = Paint.Style.STROKE
+                        markerPaint.strokeWidth = dp(2).toFloat()
+                        markerPaint.color = Color.WHITE
+                        canvas.drawCircle(markerX, markerY, dp(7).toFloat(), markerPaint)
+                        markerPaint.color = Color.BLACK
+                        markerPaint.strokeWidth = dp(1).toFloat()
+                        canvas.drawCircle(markerX, markerY, dp(9).toFloat(), markerPaint)
                     }
-                    paletteRows.addView(sampleRow, LinearLayout.LayoutParams(-1, dp(31)))
+                    override fun onTouchEvent(event: MotionEvent): Boolean {
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                                updateFromTouch(event.x.coerceIn(0f, width.toFloat()), event.y.coerceIn(0f, height.toFloat()))
+                                invalidate()
+                                return true
+                            }
+                        }
+                        return true
+                    }
                 }
-                colorPanel.addView(paletteRows, LinearLayout.LayoutParams(-1, dp(62)))
+                colorPanel.addView(
+                    colorPicker,
+                    LinearLayout.LayoutParams(dp(142), dp(88)).apply {
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        topMargin = dp(3)
+                        bottomMargin = dp(3)
+                    }
+                )
 
+                // Kotak hasil warna: satu untuk Solid/Stroke dan dua untuk
+                // Gradient. Ketuk kotak untuk menentukan warna yang diedit.
+                val selectedColorsRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                val selectedTargets = when (activeColorSetting) {
+                    "gradient", "vertikal" -> listOf("start", "end")
+                    else -> listOf("single")
+                }
+                selectedTargets.forEach { target ->
+                    val targetColor = when (activeColorSetting) {
+                        "stroke" -> strokeColor
+                        "gradient", "vertikal" -> if (target == "start") fillColor else gradientColor
+                        else -> fillColor
+                    }
+                    val swatch = View(this).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(targetColor)
+                            cornerRadius = dp(5).toFloat()
+                            setStroke(dp(2), if (target == gradientTarget || target == "single") green else Color.GRAY)
+                        }
+                        contentDescription = if (target == "end") "Warna akhir gradient" else "Warna terpilih"
+                        isClickable = true
+                        setOnClickListener {
+                            if (target != "single") {
+                                gradientTarget = target
+                                renderCategory()
+                            }
+                        }
+                        setOnLongClickListener {
+                            val edit = EditText(this@MainActivity).apply {
+                                setSingleLine(true)
+                                setText("#%06X".format(0xFFFFFF and targetColor))
+                                setTextColor(Color.WHITE)
+                                hint = "#RRGGBB"
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Warna kustom")
+                                .setView(edit)
+                                .setNegativeButton("BATAL", null)
+                                .setPositiveButton("PAKAI") { _, _ ->
+                                    val raw = edit.text.toString().trim()
+                                    val parsed = runCatching {
+                                        Color.parseColor(if (raw.startsWith("#")) raw else "#$raw")
+                                    }.getOrNull()
+                                    if (parsed != null) applyTargetColor(parsed)
+                                    else android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "Format warna tidak valid",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                .show()
+                            true
+                        }
+                    }
+                    selectedColorsRow.addView(
+                        swatch,
+                        LinearLayout.LayoutParams(if (selectedTargets.size == 2) dp(34) else dp(42), dp(28)).apply {
+                            marginStart = dp(5)
+                            marginEnd = dp(5)
+                        }
+                    )
+                }
+                colorPanel.addView(selectedColorsRow, LinearLayout.LayoutParams(-1, dp(34)))
                 val customColorButton = button("Masukkan HEX").apply {
                     setOnClickListener {
                         val edit = EditText(this@MainActivity).apply {
@@ -14314,9 +14403,8 @@ class MainActivity : AppCompatActivity() {
             controlArea.layoutParams = controlArea.layoutParams.apply {
                 height = dp(when {
                     category == "Warna & stroke" -> when (activeColorSetting) {
-                        "stroke" -> 174
-                        "gradient", "vertikal" -> 160
-                        else -> 130
+                        "stroke" -> 205
+                        else -> 160
                     }
                     overallSelected -> 64
                     else -> 76
