@@ -9904,6 +9904,7 @@ class MainActivity : AppCompatActivity() {
             row.addView(seek)
             content.addView(row)
         }
+        lateinit var unitGroup: LinearLayout
         fun renderCategory() {
             content.removeAllViews()
             if (activeCategory == "CC") {
@@ -14140,7 +14141,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val unitLabel = button("Animasi berdasarkan")
-        val unitGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_VERTICAL }
+        unitGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_VERTICAL }
         unitGroup.addView(unitLabel,LinearLayout.LayoutParams(-1,dp(17)))
         unitGroup.addView(unitSpinner,LinearLayout.LayoutParams(-1,dp(35)))
         actions.addView(unitGroup,LinearLayout.LayoutParams(0,dp(44),1f).apply { marginEnd=dp(8) })
