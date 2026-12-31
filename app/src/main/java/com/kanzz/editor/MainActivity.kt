@@ -14092,10 +14092,10 @@ class MainActivity : AppCompatActivity() {
             }
             val overallSelected = category == "Animasi keseluruhan"
             // Satu slot kontrol dipakai bergantian: rentang masuk/keluar atau dua slider keseluruhan.
-            range.visibility = if (overallSelected) View.INVISIBLE else View.VISIBLE
+            range.visibility = if (overallSelected) View.GONE else View.VISIBLE
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
-            details.visibility = if (overallSelected) View.VISIBLE else View.INVISIBLE
+            details.visibility = if (overallSelected) View.VISIBLE else View.GONE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14173,23 +14173,22 @@ class MainActivity : AppCompatActivity() {
             attributes = attributes.apply { dimAmount = 0f }
         }
         val previewDuration=clip.durationMs.coerceAtLeast(40L)
-        val needsAnimationTicker = listOf(enter, middle, leave, special).any { it != "none" }
-        if (needsAnimationTicker) {
-            val started=SystemClock.uptimeMillis()
-            ticker=object:Runnable {
-                override fun run() {
-                    if(!dialog.isShowing || isDestroyed) return
+        val started=SystemClock.uptimeMillis()
+        ticker=object:Runnable {
+            override fun run() {
+                if(!dialog.isShowing || isDestroyed) return
+                if (listOf(enter, middle, leave, special).any { it != "none" }) {
                     textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
                     runCatching { updateTextPreview(force=true) }
                         .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Preview animasi gaya gagal", it) }
-                    handler.postDelayed(this,50L)
+                } else {
+                    textStylePreviewTimeSeconds=null
                 }
+                handler.postDelayed(this,50L)
             }
-            textStylePreviewTimeSeconds=0.0
-            handler.post(ticker!!)
-        } else {
-            textStylePreviewTimeSeconds=null
         }
+        textStylePreviewTimeSeconds=null
+        handler.post(ticker!!)
         cancel.setOnClickListener {
             clip.text=originalText
             clip.strokeWidth=originalStyle[0] as Float; clip.strokeColor=originalStyle[1] as Int
