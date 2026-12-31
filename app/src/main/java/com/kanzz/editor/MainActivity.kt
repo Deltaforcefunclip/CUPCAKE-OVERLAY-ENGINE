@@ -13915,6 +13915,7 @@ class MainActivity : AppCompatActivity() {
         var speed = base.keseluruhan.kecepatan.toFloat().coerceIn(0.25f, 3f)
         var intensity = base.keseluruhan.intensitas.toFloat().coerceIn(0f, 2.5f)
         var category = "Animasi masuk"
+        var previewStartedAt = SystemClock.uptimeMillis()
         val dialog = android.app.Dialog(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -14056,6 +14057,9 @@ class MainActivity : AppCompatActivity() {
                 card.addView(TextView(this).apply { text=item.nama; textSize=10f; gravity=Gravity.CENTER; maxLines=2; setTextColor(Color.WHITE) })
                 card.setOnClickListener {
                     when(category) { "Animasi masuk" -> enter=item.id; "Animasi keseluruhan" -> middle=item.id; "Animasi keluar" -> leave=item.id; "Opsional" -> special=item.id }
+                    // Setiap pilihan animasi baru harus memulai preview dari frame awal.
+                    previewStartedAt = SystemClock.uptimeMillis()
+                    textStylePreviewTimeSeconds = 0.0
                     refreshPreview(); renderCards()
                 }
                 cardsRow.addView(card,LinearLayout.LayoutParams(dp(110),dp(80)).apply { marginEnd=dp(7) })
@@ -14100,6 +14104,7 @@ class MainActivity : AppCompatActivity() {
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
+            unitGroup.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.GONE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14113,23 +14118,37 @@ class MainActivity : AppCompatActivity() {
         root.addView(controlSlot, LinearLayout.LayoutParams(-1, dp(76)))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
-        val unitColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(4), dp(2), 0)
-        }
-        unitColumn.addView(label("Animasi berdasarkan"), LinearLayout.LayoutParams(-1, dp(20)))
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         val unitSpinner=Spinner(this).apply {
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Huruf","Kata","Kalimat"))
+            val popupBg = android.graphics.drawable.GradientDrawable().apply {
+                setColor(panel); cornerRadius=dp(9).toFloat(); setStroke(dp(1), Color.rgb(66,66,66))
+            }
+            setPopupBackgroundDrawable(popupBg)
+            dropDownWidth = dp(116)
+            adapter=object: ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, listOf("Huruf","Kata","Kalimat")) {
+                private fun styled(position: Int, parent: ViewGroup?): TextView = TextView(this@MainActivity).apply {
+                    text=getItem(position); textSize=12f; gravity=Gravity.CENTER_VERTICAL
+                    setTextColor(Color.WHITE); setPadding(dp(12),dp(9),dp(12),dp(9))
+                    background=android.graphics.drawable.GradientDrawable().apply { setColor(panel); cornerRadius=dp(6).toFloat() }
+                }
+                override fun getView(position:Int, convertView:View?, parent:ViewGroup):View = styled(position,parent)
+                override fun getDropDownView(position:Int, convertView:View?, parent:ViewGroup):View = styled(position,parent)
+            }
             setSelection(when(unit){"kata"->1;"kalimat"->2;else->0})
+            background=android.graphics.drawable.GradientDrawable().apply {
+                setColor(panel); cornerRadius=dp(8).toFloat(); setStroke(dp(1),Color.rgb(66,66,66))
+            }
         }
-        unitColumn.addView(unitSpinner, LinearLayout.LayoutParams(-1, dp(38)))
-        root.addView(unitColumn, LinearLayout.LayoutParams(-1, dp(62)))
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END or Gravity.CENTER_VERTICAL }
-        val cancel=button("BATAL"); val apply=button("TERAPKAN",true)
-        actions.addView(cancel,LinearLayout.LayoutParams(dp(92),dp(40)).apply { marginEnd=dp(8) })
-        actions.addView(apply,LinearLayout.LayoutParams(dp(104),dp(40)))
+        val unitLabel = button("Animasi berdasarkan")
+        val unitGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_VERTICAL }
+        unitGroup.addView(unitLabel,LinearLayout.LayoutParams(-1,dp(17)))
+        unitGroup.addView(unitSpinner,LinearLayout.LayoutParams(-1,dp(35)))
+        actions.addView(unitGroup,LinearLayout.LayoutParams(0,dp(44),1f).apply { marginEnd=dp(8) })
+        val cancel=button("TUTUP"); val apply=button("TERAPKAN",true)
+        actions.addView(cancel,LinearLayout.LayoutParams(dp(78),dp(40)).apply { marginEnd=dp(7) })
+        actions.addView(apply,LinearLayout.LayoutParams(dp(92),dp(40)))
         root.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(actions,LinearLayout.LayoutParams(-1,dp(44)))
+        root.addView(actions,LinearLayout.LayoutParams(-1,dp(48)))
         var ticker: Runnable? = null
         refreshPreview = {
             clip.text=draftText
@@ -14173,7 +14192,8 @@ class MainActivity : AppCompatActivity() {
             val xy=IntArray(2); previewFrameContainer.getLocationOnScreen(xy)
             val h=(resources.displayMetrics.heightPixels-(xy[1]+previewFrameContainer.height)).coerceAtLeast(dp(320))
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT,h)
-            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            // Keyboard tampil di atas panel; jangan mengubah tinggi atau posisi dialog.
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             attributes = attributes.apply { dimAmount = 0f }
         }
         val previewDuration=clip.durationMs.coerceAtLeast(40L)
@@ -14182,7 +14202,7 @@ class MainActivity : AppCompatActivity() {
             override fun run() {
                 if(!dialog.isShowing || isDestroyed) return
                 if (listOf(enter, middle, leave, special).any { it != "none" }) {
-                    textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
+                    textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-previewStartedAt)%previewDuration)/1000.0
                     runCatching { updateTextPreview(force=true) }
                         .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Preview animasi gaya gagal", it) }
                 } else {
