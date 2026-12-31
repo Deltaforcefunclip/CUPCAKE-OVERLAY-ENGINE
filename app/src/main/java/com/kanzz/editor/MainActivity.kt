@@ -14188,17 +14188,14 @@ class MainActivity : AppCompatActivity() {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
             val overallSelected = category == "Animasi keseluruhan"
-            // Satu slot kontrol dipakai bergantian: rentang masuk/keluar atau dua slider keseluruhan.
-            range.visibility = if (overallSelected || category=="Warna & stroke") View.GONE else View.VISIBLE
+            // Visibilitas tiap wadah diatur terpisah; ukuran satu kategori tidak
+            // diwariskan oleh kategori lain.
+            val showRange = !overallSelected && category != "Warna & stroke"
+            range.visibility = if (showRange) View.VISIBLE else View.GONE
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
-            details.visibility = if (overallSelected || category=="Warna & stroke") View.VISIBLE else View.GONE
-            if(category=="Warna & stroke") {
-                details.minimumHeight=dp(126)
-                details.requestLayout()
-            } else {
-                details.minimumHeight=0
-            }
+            details.visibility = if (overallSelected) View.VISIBLE else View.GONE
+            colorPanel.visibility = if (category == "Warna & stroke") View.VISIBLE else View.GONE
             unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
