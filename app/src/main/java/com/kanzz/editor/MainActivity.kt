@@ -14159,7 +14159,17 @@ class MainActivity : AppCompatActivity() {
                     }
                     popupContent.addView(option,LinearLayout.LayoutParams(-1,dp(38)))
                 }
-                popup.showAsDropDown(this,0,dp(3))
+                // Popup opsi dibuka ke atas agar tidak tertutup batas bawah panel.
+                val popupHeight = dp(124)
+                val anchorLocation = IntArray(2)
+                this.getLocationInWindow(anchorLocation)
+                popup.height = popupHeight
+                popup.showAtLocation(
+                    this,
+                    Gravity.TOP or Gravity.LEFT,
+                    anchorLocation[0],
+                    (anchorLocation[1] - popupHeight - dp(4)).coerceAtLeast(dp(4))
+                )
             }
         }
         actions.addView(unitButton,LinearLayout.LayoutParams(dp(116),dp(40)))
@@ -14192,18 +14202,12 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(b:SeekBar?) {}
             override fun onStopTrackingTouch(b:SeekBar?) {}
         })
-        // Kolom teks berdiri sendiri di atas panel kontrol agar fokus keyboard
-        // tidak mengubah susunan internal panel animasi.
-        val dialogContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.TRANSPARENT)
-        }
-        dialogContent.addView(inputBar, LinearLayout.LayoutParams(-1, dp(62)))
-        dialogContent.addView(root, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Kolom teks kembali menempel di dalam panel agar susunan tetap rapi.
+        root.addView(inputBar, 0, LinearLayout.LayoutParams(-1, dp(62)))
         val scroll=ScrollView(this).apply {
             isFillViewport=true
             isVerticalScrollBarEnabled=false
-            addView(dialogContent, ViewGroup.LayoutParams(-1, -1))
+            addView(root, ViewGroup.LayoutParams(-1, -1))
         }
         dialog.setContentView(scroll)
         // Kunci perilaku keyboard sebelum window dialog ditampilkan: IME menumpang
