@@ -14363,7 +14363,9 @@ class MainActivity : AppCompatActivity() {
             val overallSelected = category == "Animasi keseluruhan"
             // Visibilitas tiap wadah diatur terpisah; ukuran satu kategori tidak
             // diwariskan oleh kategori lain.
-            val showRange = !overallSelected && category != "Warna & stroke"
+            // Slider rentang masuk/keluar hanya tampil pada dua kategori pemiliknya.
+            // Bayangan dan Spasi tidak boleh menampilkan salinan slider ini.
+            val showRange = category == "Animasi masuk" || category == "Animasi keluar"
             range.visibility = if (showRange) View.VISIBLE else View.GONE
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
@@ -14485,12 +14487,9 @@ class MainActivity : AppCompatActivity() {
         })
         // Kolom teks kembali menempel di dalam panel agar susunan tetap rapi.
         root.addView(inputBar, 0, LinearLayout.LayoutParams(-1, dp(62)))
-        val scroll=ScrollView(this).apply {
-            isFillViewport=true
-            isVerticalScrollBarEnabled=false
-            addView(root, ViewGroup.LayoutParams(-1, -1))
-        }
-        dialog.setContentView(scroll)
+        // Panel memakai tinggi window yang sudah ditetapkan; jangan bungkus
+        // root dengan ScrollView agar tidak muncul mekanisme gulir vertikal.
+        dialog.setContentView(root)
         // Kunci perilaku keyboard sebelum window dialog ditampilkan: IME menumpang
         // di atas layar tanpa resize/pan terhadap panel animasi.
         dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
