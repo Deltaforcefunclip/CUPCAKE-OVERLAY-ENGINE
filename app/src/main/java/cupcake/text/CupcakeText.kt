@@ -68,13 +68,13 @@ object CupcakeText {
     )
 
     data class FaseConfig(
-        val preset: String = "jelly",
+        val preset: String = "none",
         val durasi: Double? = 1.5,
         val per: String = "huruf"
     )
 
     data class KeseluruhanConfig(
-        val preset: String = "wave",
+        val preset: String = "none",
         val kecepatan: Double = 1.0,
         val intensitas: Double = 1.0
     )
@@ -83,9 +83,9 @@ object CupcakeText {
         val teks: String = "Halo CUPCAKE",
         val font: String = "system-ui,sans-serif",
         val durasi: Double = 5.0,
-        val masuk: FaseConfig = FaseConfig("jelly", 1.5, "huruf"),
-        val keseluruhan: KeseluruhanConfig = KeseluruhanConfig("wave", 1.0, 1.0),
-        val keluar: FaseConfig = FaseConfig("naik", 1.5, "huruf"),
+        val masuk: FaseConfig = FaseConfig("none", 1.5, "huruf"),
+        val keseluruhan: KeseluruhanConfig = KeseluruhanConfig("none", 1.0, 1.0),
+        val keluar: FaseConfig = FaseConfig("none", 1.5, "huruf"),
         val opsional: String = "none",
         val gaya: GayaConfig = GayaConfig(),
         val bayangan: BayanganConfig = BayanganConfig(),
@@ -167,9 +167,9 @@ object CupcakeText {
     private fun str(key: String): String = V[key]?.toString() ?: ""
 
     private data class Pilihan(
-        var `in`: String = "jelly",
-        var mid: String = "wave",
-        var out: String = "naik",
+        var `in`: String = "none",
+        var mid: String = "none",
+        var out: String = "none",
         var opsional: String = "none"
     )
     private var pilih = Pilihan()
