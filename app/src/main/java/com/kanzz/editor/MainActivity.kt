@@ -13900,9 +13900,9 @@ class MainActivity : AppCompatActivity() {
         val duration = clip.durationMs.coerceAtLeast(40L) / 1000.0
         val base = originalNative ?: CupcakeText.ClipConfig(
             teks = clip.text, font = clip.fontName, durasi = duration,
-            masuk = CupcakeText.FaseConfig("jelly", 1.0, "huruf"),
-            keseluruhan = CupcakeText.KeseluruhanConfig("wave", 1.0, 0.45),
-            keluar = CupcakeText.FaseConfig("naik", 1.0, "huruf")
+            masuk = CupcakeText.FaseConfig("none", 1.0, "huruf"),
+            keseluruhan = CupcakeText.KeseluruhanConfig("none", 1.0, 0.45),
+            keluar = CupcakeText.FaseConfig("none", 1.0, "huruf")
         )
         var draftText = clip.text
         var enter = base.masuk.preset
@@ -13955,7 +13955,12 @@ class MainActivity : AppCompatActivity() {
         rangeTitle.addView(label("Animasi masuk"), LinearLayout.LayoutParams(0, -2, 1f))
         rangeTitle.addView(label("Animasi keluar").apply { gravity = Gravity.END },
             LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(rangeTitle)
+        val controlSlot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        controlSlot.addView(rangeTitle, LinearLayout.LayoutParams(-1, dp(22)))
         val rangePercentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -13992,8 +13997,8 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         }
-        root.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
-        root.addView(rangePercentRow, LinearLayout.LayoutParams(-1, dp(18)))
+        controlSlot.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
+        controlSlot.addView(rangePercentRow, LinearLayout.LayoutParams(-1, dp(18)))
         val categories = listOf("Animasi masuk","Animasi keseluruhan","Animasi keluar","Warna & stroke","Bayangan","Spasi","Opsional","Preset")
         val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -14024,13 +14029,16 @@ class MainActivity : AppCompatActivity() {
         }
         fun renderCards() {
             cardsRow.removeAllViews()
-            val entries = when(category) {
+            val sourceEntries = when(category) {
                 "Animasi masuk" -> styleCatalog.masuk
                 "Animasi keseluruhan" -> styleCatalog.keseluruhan
                 "Animasi keluar" -> styleCatalog.keluar
                 "Opsional" -> styleCatalog.opsional
                 else -> emptyList()
             }
+            val entries = if (category in listOf("Animasi masuk", "Animasi keseluruhan", "Animasi keluar", "Opsional")) {
+                sourceEntries.filterNot { it.id == "none" } + sourceEntries.filter { it.id == "none" }
+            } else sourceEntries
             val selected = when(category) {
                 "Animasi masuk" -> enter; "Animasi keseluruhan" -> middle
                 "Animasi keluar" -> leave; "Opsional" -> special; else -> ""
@@ -14065,28 +14073,29 @@ class MainActivity : AppCompatActivity() {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(2), 0, dp(5), 0)
                 }
                 speedColumn.addView(speedLabel, LinearLayout.LayoutParams(-1, dp(20)))
                 speedColumn.addView(speedBar, LinearLayout.LayoutParams(-1, dp(30)))
                 val intensityColumn = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(5), 0, dp(2), 0)
                 }
                 intensityColumn.addView(intensityLabel, LinearLayout.LayoutParams(-1, dp(20)))
                 intensityColumn.addView(intensityBar, LinearLayout.LayoutParams(-1, dp(30)))
-                details.addView(speedColumn, LinearLayout.LayoutParams(0, -2, 1f))
-                details.addView(intensityColumn, LinearLayout.LayoutParams(0, -2, 1f))
+                details.addView(speedColumn, LinearLayout.LayoutParams(0, -1, 1f))
+                details.addView(intensityColumn, LinearLayout.LayoutParams(0, -1, 1f))
             } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional")) {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
             val overallSelected = category == "Animasi keseluruhan"
-            // Ruang slider tetap ada pada semua kategori supaya posisi kategori terkunci.
+            // Satu slot kontrol dipakai bergantian: rentang masuk/keluar atau dua slider keseluruhan.
             range.visibility = if (overallSelected) View.INVISIBLE else View.VISIBLE
             rangeTitle.visibility = range.visibility
-            // Slot pengaturan dipertahankan agar daftar kategori tidak bergeser.
             rangePercentRow.visibility = range.visibility
-            details.visibility = if (overallSelected || category !in listOf("Animasi masuk", "Animasi keluar", "Opsional")) View.VISIBLE else View.INVISIBLE
+            details.visibility = if (overallSelected) View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14096,7 +14105,8 @@ class MainActivity : AppCompatActivity() {
         }
         categoryScroll.addView(categoryRow)
         cardsScroll.addView(cardsRow)
-        root.addView(details, LinearLayout.LayoutParams(-1, dp(54)))
+        controlSlot.addView(details, LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(controlSlot, LinearLayout.LayoutParams(-1, dp(76)))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val unitColumn = LinearLayout(this).apply {
@@ -14162,20 +14172,24 @@ class MainActivity : AppCompatActivity() {
             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             attributes = attributes.apply { dimAmount = 0f }
         }
-        val started=SystemClock.uptimeMillis()
         val previewDuration=clip.durationMs.coerceAtLeast(40L)
-        ticker=object:Runnable {
-            override fun run() {
-                if(!dialog.isShowing || isDestroyed) return
-                textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
-                runCatching { updateTextPreview(force=true) }
-                    .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Preview animasi gaya gagal", it) }
-                // Kurangi beban render sambil menjaga preview animasi tetap halus.
-                handler.postDelayed(this,50L)
+        val needsAnimationTicker = listOf(enter, middle, leave, special).any { it != "none" }
+        if (needsAnimationTicker) {
+            val started=SystemClock.uptimeMillis()
+            ticker=object:Runnable {
+                override fun run() {
+                    if(!dialog.isShowing || isDestroyed) return
+                    textStylePreviewTimeSeconds=((SystemClock.uptimeMillis()-started)%previewDuration)/1000.0
+                    runCatching { updateTextPreview(force=true) }
+                        .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Preview animasi gaya gagal", it) }
+                    handler.postDelayed(this,50L)
+                }
             }
+            textStylePreviewTimeSeconds=0.0
+            handler.post(ticker!!)
+        } else {
+            textStylePreviewTimeSeconds=null
         }
-        textStylePreviewTimeSeconds=0.0
-        handler.post(ticker!!)
         cancel.setOnClickListener {
             clip.text=originalText
             clip.strokeWidth=originalStyle[0] as Float; clip.strokeColor=originalStyle[1] as Int
