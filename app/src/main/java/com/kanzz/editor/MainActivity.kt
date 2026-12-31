@@ -13964,20 +13964,12 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.TRANSPARENT)
         }
         inputBar.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
-        val rangeTitle = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(8), dp(2), dp(2))
-        }
-        rangeTitle.addView(label("Animasi masuk"), LinearLayout.LayoutParams(0, -2, 1f))
-        rangeTitle.addView(label("Animasi keluar").apply { gravity = Gravity.END },
-            LinearLayout.LayoutParams(0, -2, 1f))
         val controlSlot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.TOP
             setPadding(0, 0, 0, 0)
         }
-        controlSlot.addView(rangeTitle, LinearLayout.LayoutParams(-1, dp(22)))
+        // Persentase berada tepat di atas slider dan sejajar kiri-kanan.
         val rangePercentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -14014,8 +14006,8 @@ class MainActivity : AppCompatActivity() {
                 return true
             }
         }
-        controlSlot.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
         controlSlot.addView(rangePercentRow, LinearLayout.LayoutParams(-1, dp(18)))
+        controlSlot.addView(range, LinearLayout.LayoutParams(-1, dp(32)))
         val categories = listOf("Animasi masuk","Animasi keseluruhan","Animasi keluar","Warna & stroke","Bayangan","Spasi","Opsional","Preset")
         val categoryScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -14067,8 +14059,8 @@ class MainActivity : AppCompatActivity() {
             )
         )
         fun updateRangeText() {
-            enterPercentLabel.text = "${enterPct.toInt()}%"
-            leavePercentLabel.text = "${(100f - leavePct).toInt()}%"
+            enterPercentLabel.text = "in ${enterPct.toInt()}%"
+            leavePercentLabel.text = "${(100f - leavePct).toInt()}% out"
         }
         fun renderCards() {
             cardsRow.removeAllViews()
