@@ -13773,7 +13773,7 @@ class MainActivity : AppCompatActivity() {
                 y = popupTop
                 dimAmount = 0f
             }
-            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
             attributes = attributes.apply { dimAmount = 0f }
         }
         wheelColorChanged = { color ->
@@ -14066,7 +14066,7 @@ class MainActivity : AppCompatActivity() {
             }
             if(entries.isEmpty()) cardsRow.addView(label("Pengaturan kategori ini menyusul.").apply { setPadding(dp(4),dp(20),0,0) })
         }
-        lateinit var unitGroup: LinearLayout
+        lateinit var unitButton: TextView
         fun renderCategory() {
             categoryButtons.forEach { (name,b) ->
                 val active=name==category
@@ -14105,7 +14105,7 @@ class MainActivity : AppCompatActivity() {
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
-            unitGroup.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.GONE
+            unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
@@ -14120,31 +14120,46 @@ class MainActivity : AppCompatActivity() {
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        val unitSpinner=Spinner(this).apply {
-            val popupBg = android.graphics.drawable.GradientDrawable().apply {
-                setColor(panel); cornerRadius=dp(9).toFloat(); setStroke(dp(1), Color.rgb(66,66,66))
-            }
-            setPopupBackgroundDrawable(popupBg)
-            dropDownWidth = dp(116)
-            adapter=object: ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, listOf("Huruf","Kata","Kalimat")) {
-                private fun styled(position: Int, parent: ViewGroup?): TextView = TextView(this@MainActivity).apply {
-                    text=getItem(position); textSize=12f; gravity=Gravity.CENTER_VERTICAL
-                    setTextColor(Color.WHITE); setPadding(dp(12),dp(9),dp(12),dp(9))
-                    background=android.graphics.drawable.GradientDrawable().apply { setColor(panel); cornerRadius=dp(6).toFloat() }
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+        unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
+            maxLines=1
+            setPadding(dp(6),dp(7),dp(6),dp(7))
+            setOnClickListener {
+                val popupContent=LinearLayout(this@MainActivity).apply {
+                    orientation=LinearLayout.VERTICAL
+                    setPadding(dp(5),dp(5),dp(5),dp(5))
+                    background=android.graphics.drawable.GradientDrawable().apply {
+                        setColor(panel); cornerRadius=dp(9).toFloat(); setStroke(dp(1),Color.rgb(66,66,66))
+                    }
                 }
-                override fun getView(position:Int, convertView:View?, parent:ViewGroup):View = styled(position,parent)
-                override fun getDropDownView(position:Int, convertView:View?, parent:ViewGroup):View = styled(position,parent)
-            }
-            setSelection(when(unit){"kata"->1;"kalimat"->2;else->0})
-            background=android.graphics.drawable.GradientDrawable().apply {
-                setColor(panel); cornerRadius=dp(8).toFloat(); setStroke(dp(1),Color.rgb(66,66,66))
+                val popup=android.widget.PopupWindow(popupContent,dp(124),ViewGroup.LayoutParams.WRAP_CONTENT,true).apply {
+                    isOutsideTouchable=true
+                    setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+                    elevation=dp(8).toFloat()
+                }
+                listOf("Per Huruf","Per Kata","Per Kalimat").forEachIndexed { index,title ->
+                    val option=TextView(this@MainActivity).apply {
+                        text=title; textSize=12f; gravity=Gravity.CENTER_VERTICAL
+                        setTextColor(if ((index==0&&unit=="huruf")||(index==1&&unit=="kata")||(index==2&&unit=="kalimat")) green else Color.WHITE)
+                        setPadding(dp(12),dp(10),dp(12),dp(10))
+                        background=android.graphics.drawable.GradientDrawable().apply {
+                            setColor(panel); cornerRadius=dp(6).toFloat()
+                        }
+                        isClickable=true
+                        setOnClickListener {
+                            unit=when(index){1->"kata";2->"kalimat";else->"huruf"}
+                            unitButton.text=title
+                            refreshPreview()
+                            popup.dismiss()
+                        }
+                    }
+                    popupContent.addView(option,LinearLayout.LayoutParams(-1,dp(38)))
+                }
+                popup.showAsDropDown(this,0,dp(3))
             }
         }
-        val unitLabel = button("Animasi berdasarkan")
-        unitGroup=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER_VERTICAL }
-        unitGroup.addView(unitLabel,LinearLayout.LayoutParams(-1,dp(17)))
-        unitGroup.addView(unitSpinner,LinearLayout.LayoutParams(-1,dp(35)))
-        actions.addView(unitGroup,LinearLayout.LayoutParams(0,dp(44),1f).apply { marginEnd=dp(8) })
+        actions.addView(unitButton,LinearLayout.LayoutParams(dp(116),dp(40)))
+        actions.addView(View(this),LinearLayout.LayoutParams(0,1,1f))
         val cancel=button("TUTUP"); val apply=button("TERAPKAN",true)
         actions.addView(cancel,LinearLayout.LayoutParams(dp(78),dp(40)).apply { marginEnd=dp(7) })
         actions.addView(apply,LinearLayout.LayoutParams(dp(92),dp(40)))
@@ -14181,6 +14196,9 @@ class MainActivity : AppCompatActivity() {
         }
         val scroll=ScrollView(this).apply { isFillViewport=true; addView(root) }
         dialog.setContentView(scroll)
+        // Kunci perilaku keyboard sebelum window dialog ditampilkan: IME menumpang
+        // di atas layar tanpa resize/pan terhadap panel animasi.
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         dialog.setOnDismissListener {
             ticker?.let { handler.removeCallbacks(it) }
             textStylePreviewTimeSeconds=null
