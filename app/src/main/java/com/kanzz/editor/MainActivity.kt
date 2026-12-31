@@ -14018,11 +14018,19 @@ class MainActivity : AppCompatActivity() {
         val styleCatalog = CupcakeText.daftar
         val cardsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val cardsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,dp(4),0,dp(4)) }
+        // Setiap kategori memiliki wadah kontrol sendiri. Isi panel warna tidak
+        // pernah mengubah ukuran atau susunan panel animasi yang lain.
         val details = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+        val colorPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
         }
+        val controlArea = FrameLayout(this)
         val speedLabel = label("")
         val intensityLabel = label("")
         val speedBar = SeekBar(this).apply { max=275; progress=((speed-0.25f)*100).toInt().coerceIn(0,max); progressTintList=android.content.res.ColorStateList.valueOf(green); thumbTintList=android.content.res.ColorStateList.valueOf(green) }
@@ -14097,7 +14105,7 @@ class MainActivity : AppCompatActivity() {
                         setOnClickListener { fillMode=mode; special="none"; refreshPreview(); renderCategory() }
                     },LinearLayout.LayoutParams(0,dp(34),1f).apply { marginEnd=dp(4) })
                 }
-                details.addView(modeRow,LinearLayout.LayoutParams(-1,dp(38)))
+                colorPanel.addView(modeRow,LinearLayout.LayoutParams(-1,dp(38)))
                 fun colorControl(title:String, color:Int, update:(Int)->Unit): View {
                     val b=button(title).apply {
                         background=android.graphics.drawable.GradientDrawable().apply {
@@ -14134,7 +14142,7 @@ class MainActivity : AppCompatActivity() {
                     colorRow.addView(colorControl("Warna 2",gradientColor){gradientColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(5) })
                 }
                 colorRow.addView(colorControl("Warna stroke",strokeColor){strokeColor=it},LinearLayout.LayoutParams(0,dp(38),1f))
-                details.addView(colorRow,LinearLayout.LayoutParams(-1,dp(42)))
+                colorPanel.addView(colorRow,LinearLayout.LayoutParams(-1,dp(42)))
                 val strokeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
                 val thicknessLabel=label("Tebal stroke: "+String.format("%.1f",strokeThickness))
                 strokeRow.addView(thicknessLabel,LinearLayout.LayoutParams(dp(112),-2))
@@ -14153,7 +14161,7 @@ class MainActivity : AppCompatActivity() {
                     })
                 }
                 strokeRow.addView(bar,LinearLayout.LayoutParams(0,dp(42),1f))
-                details.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(44)))
+                colorPanel.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(44)))
             } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
@@ -14201,9 +14209,11 @@ class MainActivity : AppCompatActivity() {
         }
         categoryScroll.addView(categoryRow)
         cardsScroll.addView(cardsRow)
-        controlSlot.addView(details, LinearLayout.LayoutParams(-1, dp(130)))
+        controlArea.addView(controlSlot, FrameLayout.LayoutParams(-1, -1))
+        controlArea.addView(details, FrameLayout.LayoutParams(-1, -1))
+        controlArea.addView(colorPanel, FrameLayout.LayoutParams(-1, -1))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
-        root.addView(controlSlot, LinearLayout.LayoutParams(-1, dp(152)))
+        root.addView(controlArea, LinearLayout.LayoutParams(-1, dp(152)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
