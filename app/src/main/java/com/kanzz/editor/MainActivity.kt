@@ -14193,6 +14193,7 @@ class MainActivity : AppCompatActivity() {
                 Color.colorToHSV(currentTargetColor(), initialHsv)
                 var pickerHue = initialHsv[0]
                 var pickerValue = initialHsv[2]
+                var pickerPositionY = 1f - initialHsv[2]
                 val colorPicker = object : View(this) {
                     private val huePaint = Paint(Paint.ANTI_ALIAS_FLAG)
                     private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -14204,6 +14205,7 @@ class MainActivity : AppCompatActivity() {
                     private fun updateFromTouch(x: Float, y: Float) {
                         pickerHue = (x / width.coerceAtLeast(1) * 360f).coerceIn(0f, 360f)
                         val vertical = (y / height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        pickerPositionY = vertical
                         val saturation = if (vertical <= 0.52f) (vertical / 0.52f).coerceIn(0f, 1f) else 1f
                         pickerValue = if (vertical <= 0.52f) 1f else (1f - (vertical - 0.52f) / 0.48f).coerceIn(0.02f, 1f)
                         val selected = Color.HSVToColor(floatArrayOf(pickerHue, saturation, pickerValue))
@@ -14231,7 +14233,7 @@ class MainActivity : AppCompatActivity() {
                         )
                         canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), dp(7).toFloat(), dp(7).toFloat(), shadePaint)
                         val markerX = width * pickerHue / 360f
-                        val markerY = height * (1f - pickerValue)
+                        val markerY = height * pickerPositionY
                         markerPaint.style = Paint.Style.STROKE
                         markerPaint.strokeWidth = dp(2).toFloat()
                         markerPaint.color = Color.WHITE
@@ -14373,7 +14375,7 @@ class MainActivity : AppCompatActivity() {
             controlArea.layoutParams = controlArea.layoutParams.apply {
                 height = dp(when {
                     category == "Warna & stroke" -> when (activeColorSetting) {
-                        "stroke" -> 218
+                        "stroke" -> 230
                         else -> 205
                     }
                     overallSelected -> 64
