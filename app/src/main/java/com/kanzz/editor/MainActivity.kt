@@ -14474,6 +14474,13 @@ class MainActivity : AppCompatActivity() {
                     else -> 76
                 })
             }
+            cardsScroll.layoutParams = cardsScroll.layoutParams.apply {
+                height = dp(when (category) {
+                    "Warna & stroke" -> 64
+                    "Spasi" -> 0
+                    else -> 90
+                })
+            }
             unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
