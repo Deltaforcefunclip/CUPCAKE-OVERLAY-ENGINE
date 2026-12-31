@@ -14197,7 +14197,15 @@ class MainActivity : AppCompatActivity() {
                         pickerHue = (x / width.coerceAtLeast(1) * 360f).coerceIn(0f, 360f)
                         pickerValue = (1f - y / height.coerceAtLeast(1)).coerceIn(0.02f, 1f)
                         val selected = Color.HSVToColor(floatArrayOf(pickerHue, 1f, pickerValue))
-                        applyTargetColor(selected)
+                        when (activeColorSetting) {
+                            "stroke" -> strokeColor = selected
+                            "gradient", "vertikal" -> {
+                                if (gradientTarget == "start") fillColor = selected else gradientColor = selected
+                            }
+                            else -> fillColor = selected
+                        }
+                        special = "none"
+                        refreshPreview()
                     }
                     override fun onDraw(canvas: Canvas) {
                         super.onDraw(canvas)
@@ -14227,6 +14235,7 @@ class MainActivity : AppCompatActivity() {
                             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
                                 updateFromTouch(event.x.coerceIn(0f, width.toFloat()), event.y.coerceIn(0f, height.toFloat()))
                                 invalidate()
+                                if (event.actionMasked == MotionEvent.ACTION_UP) renderCategory()
                                 return true
                             }
                         }
