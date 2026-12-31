@@ -14465,10 +14465,9 @@ class MainActivity : AppCompatActivity() {
             // tetap memiliki ruang mandiri.
             controlArea.layoutParams = controlArea.layoutParams.apply {
                 height = dp(when {
-                    category == "Warna & stroke" -> when (activeColorSetting) {
-                        "stroke" -> 190
-                        else -> 175
-                    }
+                    // Tinggi panel warna harus tetap sama saat berpindah Solid,
+                    // Stroke, atau Gradient agar dialog tidak bergeser vertikal.
+                    category == "Warna & stroke" -> 190
                     overallSelected -> 64
                     category == "Spasi" -> 190
                     else -> 76
