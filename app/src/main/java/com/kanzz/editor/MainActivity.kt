@@ -14354,6 +14354,11 @@ class MainActivity : AppCompatActivity() {
                     strokeRow.addView(bar, LinearLayout.LayoutParams(0, dp(42), 1f))
                     colorPanel.addView(strokeRow, LinearLayout.LayoutParams(-1, dp(44)))
                 }
+                else {
+                    // Sisakan ruang identik pada mode selain Stroke agar tinggi
+                    // colorPanel dan posisi kategori tidak berubah saat mode diganti.
+                    colorPanel.addView(View(this), LinearLayout.LayoutParams(-1, dp(44)))
+                }
             } else if (category == "Spasi") {
                 data class SpacingControl(
                     val title: String,
