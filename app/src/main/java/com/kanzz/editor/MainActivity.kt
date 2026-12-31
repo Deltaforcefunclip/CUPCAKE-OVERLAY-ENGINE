@@ -13978,7 +13978,7 @@ class MainActivity : AppCompatActivity() {
                 val l = dp(12).toFloat(); val r = width - dp(12).toFloat(); val y = height / 2f
                 val x1 = l + (r-l) * enterPct / 100f
                 val x2 = l + (r-l) * leavePct / 100f
-                paint.color = Color.DKGRAY; paint.strokeWidth = dp(5).toFloat(); paint.strokeCap = Paint.Cap.ROUND
+                paint.color = Color.DKGRAY; paint.strokeWidth = dp(4).toFloat(); paint.strokeCap = Paint.Cap.ROUND
                 canvas.drawLine(l, y, r, y, paint)
                 paint.color = green; canvas.drawLine(x1, y, x2, y, paint)
                 canvas.drawCircle(x1, y, dp(9).toFloat(), paint); canvas.drawCircle(x2, y, dp(9).toFloat(), paint)
@@ -14505,9 +14505,9 @@ class MainActivity : AppCompatActivity() {
                         teks = item.text,
                         font = item.fontName,
                         durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
-                        masuk = CupcakeText.FaseConfig("jelly", 1.0, "huruf"),
-                        keseluruhan = CupcakeText.KeseluruhanConfig("wave", 1.0, 0.45),
-                        keluar = CupcakeText.FaseConfig("naik", 1.0, "huruf")
+                        masuk = CupcakeText.FaseConfig("none", 1.0, "huruf"),
+                        keseluruhan = CupcakeText.KeseluruhanConfig("none", 1.0, 0.45),
+                        keluar = CupcakeText.FaseConfig("none", 1.0, "huruf")
                     )
                 }
                 saved.copy(
