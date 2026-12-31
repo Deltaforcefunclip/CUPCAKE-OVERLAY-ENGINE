@@ -14309,7 +14309,11 @@ class MainActivity : AppCompatActivity() {
             // tetap memiliki ruang mandiri.
             controlArea.layoutParams = controlArea.layoutParams.apply {
                 height = dp(when {
-                    category == "Warna & stroke" -> 130
+                    category == "Warna & stroke" -> when (activeColorSetting) {
+                        "stroke" -> 174
+                        "gradient", "vertikal" -> 160
+                        else -> 130
+                    }
                     overallSelected -> 64
                     else -> 76
                 })
