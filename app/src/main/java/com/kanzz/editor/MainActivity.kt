@@ -14098,6 +14098,7 @@ class MainActivity : AppCompatActivity() {
                 (b.background as? android.graphics.drawable.GradientDrawable)?.setColor(if(active) green else panel)
             }
             details.removeAllViews()
+            colorPanel.removeAllViews()
             if(category=="Warna & stroke") {
                 val modeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
                 listOf("Solid" to "solid","Gradient H" to "gradient","Gradient V" to "vertikal").forEach { (title,mode) ->
