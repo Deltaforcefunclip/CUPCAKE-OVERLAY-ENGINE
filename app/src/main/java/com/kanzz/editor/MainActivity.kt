@@ -14031,7 +14031,11 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         // Mode yang sedang diedit pada panel warna bersama.
-        var activeColorSetting = "solid"
+        var activeColorSetting = when (fillMode) {
+            "gradient" -> "gradient"
+            "vertikal" -> "vertikal"
+            else -> "solid"
+        }
         var gradientTarget = "start"
         val controlArea = FrameLayout(this)
         val speedLabel = label("")
