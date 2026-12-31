@@ -14120,7 +14120,6 @@ class MainActivity : AppCompatActivity() {
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
-        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
             maxLines=1
             setPadding(dp(6),dp(7),dp(6),dp(7))
@@ -14188,12 +14187,6 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(b:SeekBar?) {}
             override fun onStopTrackingTouch(b:SeekBar?) {}
         })
-        unitSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) {
-                unit=when(position){1->"kata";2->"kalimat";else->"huruf"}; refreshPreview()
-            }
-            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
-        }
         val scroll=ScrollView(this).apply { isFillViewport=true; addView(root) }
         dialog.setContentView(scroll)
         // Kunci perilaku keyboard sebelum window dialog ditampilkan: IME menumpang
