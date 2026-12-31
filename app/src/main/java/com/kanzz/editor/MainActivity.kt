@@ -14430,7 +14430,6 @@ class MainActivity : AppCompatActivity() {
             // Bayangan dan Spasi tidak boleh menampilkan salinan slider ini.
             val showRange = category == "Animasi masuk" || category == "Animasi keluar"
             range.visibility = if (showRange) View.VISIBLE else View.GONE
-            rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
             colorPanel.visibility = if (category == "Warna & stroke" || category == "Spasi") View.VISIBLE else View.GONE
