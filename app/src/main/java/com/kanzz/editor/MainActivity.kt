@@ -13968,8 +13968,8 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         val controlSlot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(2))
+            gravity = Gravity.TOP
+            setPadding(0, 0, 0, 0)
         }
         controlSlot.addView(rangeTitle, LinearLayout.LayoutParams(-1, dp(22)))
         val rangePercentRow = LinearLayout(this).apply {
@@ -14197,6 +14197,16 @@ class MainActivity : AppCompatActivity() {
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
             colorPanel.visibility = if (category == "Warna & stroke") View.VISIBLE else View.GONE
+            // Tinggi area mengikuti kategori aktif: slider dan kartu animasi
+            // kembali berdempetan, sementara panel warna/slider keseluruhan
+            // tetap memiliki ruang mandiri.
+            controlArea.layoutParams = controlArea.layoutParams.apply {
+                height = dp(when {
+                    category == "Warna & stroke" -> 130
+                    overallSelected -> 64
+                    else -> 76
+                })
+            }
             unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
@@ -14207,11 +14217,11 @@ class MainActivity : AppCompatActivity() {
         }
         categoryScroll.addView(categoryRow)
         cardsScroll.addView(cardsRow)
-        controlArea.addView(controlSlot, FrameLayout.LayoutParams(-1, -1))
-        controlArea.addView(details, FrameLayout.LayoutParams(-1, -1))
-        controlArea.addView(colorPanel, FrameLayout.LayoutParams(-1, -1))
+        controlArea.addView(controlSlot, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        controlArea.addView(details, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
+        controlArea.addView(colorPanel, FrameLayout.LayoutParams(-1, -1, Gravity.TOP))
         root.addView(categoryScroll,LinearLayout.LayoutParams(-1,dp(42)))
-        root.addView(controlArea, LinearLayout.LayoutParams(-1, dp(152)))
+        root.addView(controlArea, LinearLayout.LayoutParams(-1, dp(76)))
         root.addView(cardsScroll,LinearLayout.LayoutParams(-1,dp(90)))
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         unitButton=button(when(unit){"kata"->"Per Kata";"kalimat"->"Per Kalimat";else->"Per Huruf"}).apply {
