@@ -14220,14 +14220,23 @@ class MainActivity : AppCompatActivity() {
         }
         dialog.show()
         dialog.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent); setGravity(Gravity.BOTTOM)
+            setBackgroundDrawableResource(android.R.color.transparent)
             clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val xy=IntArray(2); previewFrameContainer.getLocationOnScreen(xy)
-            val h=(resources.displayMetrics.heightPixels-(xy[1]+previewFrameContainer.height)).coerceAtLeast(dp(320))
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT,h)
-            // Keyboard tampil di atas panel; jangan mengubah tinggi atau posisi dialog.
+            // Jangan gunakan Gravity.BOTTOM: Android/ROM dapat memindahkan window
+            // bottom-gravity ke atas IME saat keyboard muncul. Kunci panel pada
+            // koordinat layar tepat di bawah preview dengan TOP gravity.
+            val xy = IntArray(2)
+            previewFrameContainer.getLocationOnScreen(xy)
+            val panelTop = xy[1] + previewFrameContainer.height
+            val screenHeight = resources.displayMetrics.heightPixels
+            val panelHeight = (screenHeight - panelTop).coerceAtLeast(dp(320))
+            setGravity(Gravity.TOP or Gravity.START)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, panelHeight)
             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-            attributes = attributes.apply { dimAmount = 0f }
+            attributes = attributes.apply {
+                y = panelTop
+                dimAmount = 0f
+            }
         }
         val previewDuration=clip.durationMs.coerceAtLeast(40L)
         val started=SystemClock.uptimeMillis()
