@@ -14459,7 +14459,7 @@ class MainActivity : AppCompatActivity() {
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
-            colorPanel.visibility = if (category == "Warna & stroke") View.VISIBLE else View.GONE
+            colorPanel.visibility = if (category == "Warna & stroke" || category == "Spasi") View.VISIBLE else View.GONE
             // Tinggi area mengikuti kategori aktif: slider dan kartu animasi
             // kembali berdempetan, sementara panel warna/slider keseluruhan
             // tetap memiliki ruang mandiri.
