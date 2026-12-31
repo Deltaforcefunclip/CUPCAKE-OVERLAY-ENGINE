@@ -13909,6 +13909,11 @@ class MainActivity : AppCompatActivity() {
         var middle = base.keseluruhan.preset
         var leave = base.keluar.preset
         var special = base.opsional
+        var fillMode = base.gaya.isi
+        var fillColor = runCatching { Color.parseColor(base.gaya.warna) }.getOrDefault(0xFFFF5D8F.toInt())
+        var gradientColor = runCatching { Color.parseColor(base.gaya.warna2) }.getOrDefault(0xFFFFB000.toInt())
+        var strokeColor = runCatching { Color.parseColor(base.gaya.stroke.warna) }.getOrDefault(Color.WHITE)
+        var strokeThickness = base.gaya.stroke.tebal.coerceIn(0f, 20f)
         var unit = base.masuk.per
         var enterPct = (base.masuk.durasi?.div(duration)?.times(100.0) ?: 20.0).toFloat().coerceIn(5f, 45f)
         var leavePct = (100.0 - (base.keluar.durasi?.div(duration)?.times(100.0) ?: 20.0)).toFloat().coerceIn(55f, 95f)
@@ -14027,7 +14032,13 @@ class MainActivity : AppCompatActivity() {
             masuk=base.masuk.copy(preset=enter,durasi=(duration*enterPct/100.0).coerceAtLeast(0.05),per=unit),
             keseluruhan=base.keseluruhan.copy(preset=middle,kecepatan=speed.toDouble(),intensitas=intensity.toDouble()),
             keluar=base.keluar.copy(preset=leave,durasi=(duration*(100f-leavePct)/100.0).coerceAtLeast(0.05),per=unit),
-            opsional=special
+            opsional=special,
+            gaya=base.gaya.copy(
+                isi=fillMode,
+                warna="#%06X".format(0xFFFFFF and fillColor),
+                warna2="#%06X".format(0xFFFFFF and gradientColor),
+                stroke=CupcakeText.StrokeConfig("#%06X".format(0xFFFFFF and strokeColor), strokeThickness)
+            )
         )
         fun updateRangeText() {
             enterPercentLabel.text = "${enterPct.toInt()}%"
@@ -14079,7 +14090,69 @@ class MainActivity : AppCompatActivity() {
                 (b.background as? android.graphics.drawable.GradientDrawable)?.setColor(if(active) green else panel)
             }
             details.removeAllViews()
-            if(category=="Animasi keseluruhan") {
+            if(category=="Warna & stroke") {
+                val modeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+                listOf("Solid" to "solid","Gradient H" to "gradient","Gradient V" to "vertikal").forEach { (title,mode) ->
+                    modeRow.addView(button(title,fillMode==mode).apply {
+                        setOnClickListener { fillMode=mode; special="none"; refreshPreview(); renderCategory() }
+                    },LinearLayout.LayoutParams(0,dp(34),1f).apply { marginEnd=dp(4) })
+                }
+                details.addView(modeRow,LinearLayout.LayoutParams(-1,dp(38)))
+                fun colorControl(title:String, color:Int, update:(Int)->Unit): View {
+                    val b=button(title).apply {
+                        background=android.graphics.drawable.GradientDrawable().apply {
+                            setColor(color); cornerRadius=dp(7).toFloat(); setStroke(dp(1),Color.GRAY)
+                        }
+                        setOnClickListener {
+                            val edit=EditText(this@MainActivity).apply {
+                                setSingleLine(true); setText("#%06X".format(0xFFFFFF and color))
+                                setTextColor(Color.WHITE); hint="#RRGGBB"
+                            }
+                            val choices=intArrayOf(Color.WHITE,Color.BLACK,0xFFFF5D8F.toInt(),0xFFFF3B30.toInt(),0xFFFFB000.toInt(),0xFFFFE23D.toInt(),0xFF39FF14.toInt(),0xFF2EC4B6.toInt(),0xFF00F0FF.toInt(),0xFF4D96FF.toInt(),0xFF8A63D2.toInt(),0xFFFF2FD0.toInt())
+                            val palette=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                            choices.forEach { c ->
+                                palette.addView(View(this@MainActivity).apply {
+                                    background=android.graphics.drawable.GradientDrawable().apply { setColor(c); cornerRadius=dp(4).toFloat() }
+                                    setOnClickListener { edit.setText("#%06X".format(0xFFFFFF and c)) }
+                                },LinearLayout.LayoutParams(dp(22),dp(26)).apply { marginEnd=dp(3) })
+                            }
+                            val content=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(8),dp(4),dp(8),dp(4)); addView(edit); addView(palette) }
+                            android.app.AlertDialog.Builder(this@MainActivity).setTitle(title).setView(content)
+                                .setNegativeButton("BATAL",null).setPositiveButton("PAKAI") { _,_ ->
+                                    val raw=edit.text.toString().trim()
+                                    val parsed=runCatching { Color.parseColor(if(raw.startsWith("#")) raw else "#"+raw) }.getOrNull()
+                                    if(parsed!=null) { update(parsed); special="none"; refreshPreview(); renderCategory() }
+                                    else android.widget.Toast.makeText(this@MainActivity,"Format warna tidak valid",android.widget.Toast.LENGTH_SHORT).show()
+                                }.show()
+                        }
+                    }
+                    return b
+                }
+                val colorRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+                colorRow.addView(colorControl("Warna",fillColor){fillColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(4) })
+                colorRow.addView(colorControl("Gradient",gradientColor){gradientColor=it},LinearLayout.LayoutParams(0,dp(38),1f).apply { marginEnd=dp(4) })
+                colorRow.addView(colorControl("Stroke",strokeColor){strokeColor=it},LinearLayout.LayoutParams(0,dp(38),1f))
+                details.addView(colorRow,LinearLayout.LayoutParams(-1,dp(42)))
+                val strokeRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+                val thicknessLabel=label("Tebal stroke: "+String.format("%.1f",strokeThickness))
+                strokeRow.addView(thicknessLabel,LinearLayout.LayoutParams(dp(112),-2))
+                val bar=SeekBar(this).apply {
+                    max=200; progress=(strokeThickness*10).toInt()
+                    progressTintList=android.content.res.ColorStateList.valueOf(green)
+                    thumbTintList=android.content.res.ColorStateList.valueOf(green)
+                    setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(b:SeekBar?,v:Int,fromUser:Boolean) {
+                            strokeThickness=v/10f
+                            thicknessLabel.text="Tebal stroke: "+String.format("%.1f",strokeThickness)
+                            special="none"; refreshPreview()
+                        }
+                        override fun onStartTrackingTouch(b:SeekBar?) {}
+                        override fun onStopTrackingTouch(b:SeekBar?) {}
+                    })
+                }
+                strokeRow.addView(bar,LinearLayout.LayoutParams(0,dp(38),1f))
+                details.addView(strokeRow,LinearLayout.LayoutParams(-1,dp(40)))
+            } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -14101,7 +14174,7 @@ class MainActivity : AppCompatActivity() {
                 intensityColumn.addView(intensityBar, LinearLayout.LayoutParams(-1, dp(30)))
                 details.addView(speedColumn, LinearLayout.LayoutParams(0, -1, 1f))
                 details.addView(intensityColumn, LinearLayout.LayoutParams(0, -1, 1f))
-            } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional")) {
+            } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional","Warna & stroke")) {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
             val overallSelected = category == "Animasi keseluruhan"
@@ -14109,7 +14182,10 @@ class MainActivity : AppCompatActivity() {
             range.visibility = if (overallSelected) View.GONE else View.VISIBLE
             rangeTitle.visibility = range.visibility
             rangePercentRow.visibility = range.visibility
-            details.visibility = if (overallSelected) View.VISIBLE else View.GONE
+            details.visibility = if (overallSelected || category=="Warna & stroke") View.VISIBLE else View.GONE
+            if(category=="Warna & stroke") {
+                range.visibility=View.GONE; rangeTitle.visibility=View.GONE; rangePercentRow.visibility=View.GONE
+            }
             unitButton.visibility = if (category == "Animasi masuk" || category == "Animasi keluar") View.VISIBLE else View.INVISIBLE
             updateRangeText(); renderCards()
         }
@@ -14182,7 +14258,14 @@ class MainActivity : AppCompatActivity() {
         var ticker: Runnable? = null
         refreshPreview = {
             clip.text=draftText
-            nativeTextConfigs[clip.id]=configNow()
+            val cfg=configNow()
+            nativeTextConfigs[clip.id]=cfg
+            clip.color=fillColor
+            clip.gradientEnabled=fillMode!="solid"
+            clip.gradientStartColor=fillColor
+            clip.gradientEndColor=gradientColor
+            clip.strokeColor=strokeColor
+            clip.strokeWidth=strokeThickness
             updateRangeText()
             runCatching { updateTextPreview() }
                 .onFailure { Log.e("CUPCAKE_TEXT_STYLE", "Gagal memperbarui preview gaya", it) }
