@@ -13914,6 +13914,12 @@ class MainActivity : AppCompatActivity() {
         var gradientColor = runCatching { Color.parseColor(base.gaya.warna2) }.getOrDefault(0xFFFFB000.toInt())
         var strokeColor = runCatching { Color.parseColor(base.gaya.stroke.warna) }.getOrDefault(Color.WHITE)
         var strokeThickness = base.gaya.stroke.tebal.coerceIn(0f, 20f)
+        // Lima parameter Spasi mengikuti model dan mesin teks CUPCAKE.
+        var textCurve = base.gaya.lengkung.coerceIn(-100f, 100f)
+        var textSize = base.gaya.ukuran.coerceIn(40f, 200f)
+        var letterSpacing = base.gaya.jarakHuruf.coerceIn(-10f, 60f)
+        var wordSpacing = base.gaya.jarakKata.coerceIn(-20f, 120f)
+        var lineSpacing = base.gaya.jarakBaris.coerceIn(0.8f, 2.2f)
         var unit = base.masuk.per
         var enterPct = (base.masuk.durasi?.div(duration)?.times(100.0) ?: 20.0).toFloat().coerceIn(5f, 45f)
         var leavePct = (100.0 - (base.keluar.durasi?.div(duration)?.times(100.0) ?: 20.0)).toFloat().coerceIn(55f, 95f)
@@ -14052,7 +14058,12 @@ class MainActivity : AppCompatActivity() {
                 isi=fillMode,
                 warna="#%06X".format(0xFFFFFF and fillColor),
                 warna2="#%06X".format(0xFFFFFF and gradientColor),
-                stroke=CupcakeText.StrokeConfig("#%06X".format(0xFFFFFF and strokeColor), strokeThickness)
+                stroke=CupcakeText.StrokeConfig("#%06X".format(0xFFFFFF and strokeColor), strokeThickness),
+                ukuran=textSize,
+                jarakHuruf=letterSpacing,
+                jarakKata=wordSpacing,
+                jarakBaris=lineSpacing,
+                lengkung=textCurve
             )
         )
         fun updateRangeText() {
@@ -14366,6 +14377,53 @@ class MainActivity : AppCompatActivity() {
                     strokeRow.addView(bar, LinearLayout.LayoutParams(0, dp(42), 1f))
                     colorPanel.addView(strokeRow, LinearLayout.LayoutParams(-1, dp(44)))
                 }
+            } else if (category == "Spasi") {
+                data class SpacingControl(
+                    val title: String,
+                    val min: Float,
+                    val max: Float,
+                    val value: () -> Float,
+                    val update: (Float) -> Unit,
+                    val format: (Float) -> String
+                )
+                val spacingControls = listOf(
+                    SpacingControl("Lengkung teks", -100f, 100f, { textCurve }, { textCurve = it }, { "%.0f".format(it) }),
+                    SpacingControl("Ukuran teks", 40f, 200f, { textSize }, { textSize = it }, { "%.0f".format(it) }),
+                    SpacingControl("Jarak huruf", -10f, 60f, { letterSpacing }, { letterSpacing = it }, { "%.0f".format(it) }),
+                    SpacingControl("Jarak kata", -20f, 120f, { wordSpacing }, { wordSpacing = it }, { "%.0f".format(it) }),
+                    SpacingControl("Jarak baris", 0.8f, 2.2f, { lineSpacing }, { lineSpacing = it }, { "%.2f".format(it) })
+                )
+                spacingControls.forEach { control ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(2), 0, dp(2), 0)
+                    }
+                    val valueLabel = label("${control.title}: ${control.format(control.value())}").apply {
+                        maxLines = 1
+                    }
+                    row.addView(valueLabel, LinearLayout.LayoutParams(dp(112), -2))
+                    val seek = SeekBar(this).apply {
+                        max = 1000
+                        progress = (((control.value() - control.min) / (control.max - control.min)) * max)
+                            .toInt().coerceIn(0, max)
+                        progressTintList = android.content.res.ColorStateList.valueOf(green)
+                        thumbTintList = android.content.res.ColorStateList.valueOf(green)
+                        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                                val value = control.min + (control.max - control.min) * progress / 1000f
+                                control.update(value)
+                                valueLabel.text = "${control.title}: ${control.format(value)}"
+                                special = "none"
+                                refreshPreview()
+                            }
+                            override fun onStartTrackingTouch(bar: SeekBar?) {}
+                            override fun onStopTrackingTouch(bar: SeekBar?) {}
+                        })
+                    }
+                    row.addView(seek, LinearLayout.LayoutParams(0, dp(34), 1f))
+                    colorPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
+                }
             } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
@@ -14412,6 +14470,7 @@ class MainActivity : AppCompatActivity() {
                         else -> 175
                     }
                     overallSelected -> 64
+                    category == "Spasi" -> 190
                     else -> 76
                 })
             }
@@ -14434,7 +14493,11 @@ class MainActivity : AppCompatActivity() {
             cardsScroll,
             LinearLayout.LayoutParams(
                 -1,
-                dp(if (category == "Warna & stroke") 64 else 90)
+                dp(when (category) {
+                    "Warna & stroke" -> 64
+                    "Spasi" -> 0
+                    else -> 90
+                })
             )
         )
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
