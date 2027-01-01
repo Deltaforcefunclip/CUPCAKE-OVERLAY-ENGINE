@@ -14069,11 +14069,14 @@ class MainActivity : AppCompatActivity() {
                 jarakBaris=lineSpacing,
                 lengkung=textCurve
             ),
-            bayangan=base.bayangan.copy(
+            // Terapkan pengaturan bayangan hanya jika pengguna mengubahnya,
+            // atau sedang berada di kategori Bayangan saat menekan Terapkan.
+            // Menerapkan kategori lain tidak boleh menyimpan preview default.
+            bayangan=if (shadowDirty || category == "Bayangan") base.bayangan.copy(
                 x=shadowX, y=shadowY, opasitas=shadowOpacity,
                 buram=shadowBlur, warna="#%06X".format(0xFFFFFF and shadowColor),
                 ukuran=shadowSize
-            )
+            ) else (originalNative?.bayangan ?: CupcakeText.BayanganConfig(opasitas = 0f))
         )
         // Preview tanpa membuka/mengubah Bayangan harus benar-benar tanpa bayangan,
         // tetapi config yang disimpan tetap mempertahankan nilai asli.
