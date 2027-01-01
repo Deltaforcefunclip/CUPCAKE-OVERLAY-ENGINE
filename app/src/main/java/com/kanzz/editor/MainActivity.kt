@@ -13914,6 +13914,12 @@ class MainActivity : AppCompatActivity() {
         var gradientColor = runCatching { Color.parseColor(base.gaya.warna2) }.getOrDefault(0xFFFFB000.toInt())
         var strokeColor = runCatching { Color.parseColor(base.gaya.stroke.warna) }.getOrDefault(Color.WHITE)
         var strokeThickness = base.gaya.stroke.tebal.coerceIn(0f, 20f)
+        var shadowX = base.bayangan.x.coerceIn(-100f, 100f)
+        var shadowY = base.bayangan.y.coerceIn(-100f, 100f)
+        var shadowOpacity = base.bayangan.opasitas.coerceIn(0f, 100f)
+        var shadowBlur = base.bayangan.buram.coerceIn(0f, 50f)
+        var shadowSize = base.bayangan.ukuran.coerceIn(0f, 50f)
+        var shadowColor = runCatching { Color.parseColor(base.bayangan.warna) }.getOrDefault(Color.BLACK)
         // Lima parameter Spasi mengikuti model dan mesin teks CUPCAKE.
         var textCurve = base.gaya.lengkung.coerceIn(-100f, 100f)
         var textSize = base.gaya.ukuran.coerceIn(40f, 200f)
@@ -14056,6 +14062,11 @@ class MainActivity : AppCompatActivity() {
                 jarakKata=wordSpacing,
                 jarakBaris=lineSpacing,
                 lengkung=textCurve
+            ),
+            bayangan=base.bayangan.copy(
+                x=shadowX, y=shadowY, opasitas=shadowOpacity,
+                buram=shadowBlur, warna="#%06X".format(0xFFFFFF and shadowColor),
+                ukuran=shadowSize
             )
         )
         fun updateRangeText() {
@@ -14398,6 +14409,54 @@ class MainActivity : AppCompatActivity() {
                     row.addView(seek, LinearLayout.LayoutParams(0, dp(34), 1f))
                     colorPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
                 }
+            } else if (category == "Bayangan") {
+                data class ShadowControl(val title: String, val min: Float, val max: Float, val value: () -> Float, val update: (Float) -> Unit, val format: (Float) -> String)
+                val shadowControls = listOf(
+                    ShadowControl("Ukuran", 0f, 50f, { shadowSize }, { shadowSize = it }, { "%.1f".format(it) }),
+                    ShadowControl("Buram", 0f, 50f, { shadowBlur }, { shadowBlur = it }, { "%.1f".format(it) }),
+                    ShadowControl("Opasitas", 0f, 100f, { shadowOpacity }, { shadowOpacity = it }, { "%.0f%%".format(it) }),
+                    ShadowControl("Jarak X", -100f, 100f, { shadowX }, { shadowX = it }, { "%.0f".format(it) }),
+                    ShadowControl("Jarak Y", -100f, 100f, { shadowY }, { shadowY = it }, { "%.0f".format(it) })
+                )
+                val colorRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(4), 0) }
+                colorRow.addView(label("Warna bayangan"), LinearLayout.LayoutParams(dp(112), -2))
+                val colorButton = android.widget.Button(this).apply {
+                    text = "Pilih warna"; setTextColor(Color.WHITE)
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(shadowColor); cornerRadius = dp(7).toFloat() }
+                    setOnClickListener {
+                        val colors = intArrayOf(Color.BLACK, Color.DKGRAY, Color.GRAY, Color.RED, Color.BLUE, Color.GREEN, Color.YELLOW, Color.MAGENTA, Color.CYAN, Color.WHITE)
+                        val names = arrayOf("Hitam", "Abu gelap", "Abu", "Merah", "Biru", "Hijau", "Kuning", "Magenta", "Cyan", "Putih")
+                        android.app.AlertDialog.Builder(this@MainActivity).setTitle("Warna bayangan").setItems(names) { _, which ->
+                            shadowColor = colors[which]
+                            background = android.graphics.drawable.GradientDrawable().apply { setColor(shadowColor); cornerRadius = dp(7).toFloat() }
+                            refreshPreview()
+                        }.show()
+                    }
+                }
+                colorRow.addView(colorButton, LinearLayout.LayoutParams(0, dp(30), 1f))
+                colorPanel.addView(colorRow, LinearLayout.LayoutParams(-1, dp(30)))
+                shadowControls.forEach { control ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(2), 0) }
+                    val valueLabel = label("${control.title}: ${control.format(control.value())}").apply { maxLines = 1 }
+                    row.addView(valueLabel, LinearLayout.LayoutParams(dp(112), -2))
+                    val seek = SeekBar(this).apply {
+                        max = 1000
+                        progress = (((control.value() - control.min) / (control.max - control.min)) * max).toInt().coerceIn(0, max)
+                        progressTintList = android.content.res.ColorStateList.valueOf(green)
+                        thumbTintList = android.content.res.ColorStateList.valueOf(green)
+                        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                                val value = control.min + (control.max - control.min) * progress / 1000f
+                                control.update(value); valueLabel.text = "${control.title}: ${control.format(value)}"
+                                special = "none"; refreshPreview()
+                            }
+                            override fun onStartTrackingTouch(bar: SeekBar?) {}
+                            override fun onStopTrackingTouch(bar: SeekBar?) {}
+                        })
+                    }
+                    row.addView(seek, LinearLayout.LayoutParams(0, dp(30), 1f))
+                    colorPanel.addView(row, LinearLayout.LayoutParams(-1, dp(30)))
+                }
             } else if(category=="Animasi keseluruhan") {
                 speedLabel.text="Kecepatan: %.2f".format(speed); intensityLabel.text="Intensitas: %.2f".format(intensity)
                 val speedColumn = LinearLayout(this).apply {
@@ -14420,7 +14479,7 @@ class MainActivity : AppCompatActivity() {
                 intensityColumn.addView(intensityBar, LinearLayout.LayoutParams(-1, dp(30)))
                 details.addView(speedColumn, LinearLayout.LayoutParams(0, -1, 1f))
                 details.addView(intensityColumn, LinearLayout.LayoutParams(0, -1, 1f))
-            } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional","Warna & stroke")) {
+            } else if(category !in listOf("Animasi masuk","Animasi keluar","Opsional","Warna & stroke","Bayangan")) {
                 details.addView(label("Kontrol kategori ini akan disempurnakan berikutnya.").apply { setPadding(0,dp(8),0,dp(8)) })
             }
             val overallSelected = category == "Animasi keseluruhan"
@@ -14432,7 +14491,7 @@ class MainActivity : AppCompatActivity() {
             range.visibility = if (showRange) View.VISIBLE else View.GONE
             rangePercentRow.visibility = range.visibility
             details.visibility = if (overallSelected) View.VISIBLE else View.GONE
-            colorPanel.visibility = if (category == "Warna & stroke" || category == "Spasi") View.VISIBLE else View.GONE
+            colorPanel.visibility = if (category == "Warna & stroke" || category == "Spasi" || category == "Bayangan") View.VISIBLE else View.GONE
             // Tinggi area mengikuti kategori aktif: slider dan kartu animasi
             // kembali berdempetan, sementara panel warna/slider keseluruhan
             // tetap memiliki ruang mandiri.
@@ -14443,13 +14502,14 @@ class MainActivity : AppCompatActivity() {
                     category == "Warna & stroke" -> 190
                     showRange || overallSelected -> 64
                     category == "Spasi" -> 190
+                    category == "Bayangan" -> 190
                     else -> 76
                 })
             }
             cardsScroll.layoutParams = cardsScroll.layoutParams.apply {
                 height = dp(when (category) {
                     "Warna & stroke" -> 64
-                    "Spasi" -> 0
+                    "Spasi", "Bayangan" -> 0
                     else -> 90
                 })
             }
@@ -14945,13 +15005,6 @@ class MainActivity : AppCompatActivity() {
                     teks = item.text,
                     font = item.fontName,
                     durasi = item.durationMs.coerceAtLeast(40L) / 1000.0,
-                    bayangan = saved.bayangan.copy(
-                        x = dp(1).toFloat(),
-                        y = dp(2).toFloat(),
-                        opasitas = 55f,
-                        buram = dp(3).toFloat(),
-                        warna = "#000000"
-                    ),
                     typeface = view.typeface
                 )
             }
