@@ -134,7 +134,8 @@ private data class ExportTextSnapshot(
     val strokeColor: Int,
     val gradientEnabled: Boolean,
     val gradientStartColor: Int,
-    val gradientEndColor: Int
+    val gradientEndColor: Int,
+    val nativeConfig: CupcakeText.ClipConfig? = null
 )
 
 data class VideoProject(
@@ -17837,7 +17838,12 @@ class MainActivity : AppCompatActivity() {
                 strokeColor = text.strokeColor,
                 gradientEnabled = text.gradientEnabled,
                 gradientStartColor = text.gradientStartColor,
-                gradientEndColor = text.gradientEndColor
+                gradientEndColor = text.gradientEndColor,
+                nativeConfig = nativeTextConfigs[text.id]?.copy(
+                    teks = text.text,
+                    durasi = (text.endTimeMs - text.startTimeMs).coerceAtLeast(40L) / 1000.0,
+                    typeface = getLibraryTypeface(text.fontName, text.bold)
+                )
                 )
                 }
                 if (exportTextSnapshot.isNotEmpty()) {
@@ -17851,6 +17857,10 @@ class MainActivity : AppCompatActivity() {
                 textAlign = Paint.Align.CENTER
                 style = Paint.Style.FILL
                 }
+                // Satu bitmap kerja dipakai ulang antar-klip dan antar-frame.
+                // CupcakeText menyimpan state renderer internal, jadi pemanggilannya
+                // diserialkan agar frame export tidak saling menimpa state.
+                private var nativeEntryBitmap: Bitmap? = null
                 
                 override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
                 try {
@@ -17881,7 +17891,72 @@ class MainActivity : AppCompatActivity() {
                 exportTextSnapshot.forEach { textClip ->
                 if (globalMs < textClip.startTimeMs ||
                 globalMs >= textClip.endTimeMs) return@forEach
-                
+
+                // Tahap 1 ekspor: hubungkan hanya Animasi Masuk ke renderer
+                // CUPCAKE. Animasi Keseluruhan, Keluar, dan Opsional tetap
+                // memakai jalur lama sampai tahap integrasinya dikerjakan.
+                val nativeEntryConfig = textClip.nativeConfig?.takeIf {
+                    it.masuk.preset != "none"
+                }
+                if (nativeEntryConfig != null) {
+                    val localTimeSeconds =
+                        (globalMs - textClip.startTimeMs).coerceAtLeast(0L) / 1000.0
+                    val clipDurationSeconds =
+                        (textClip.endTimeMs - textClip.startTimeMs).coerceAtLeast(40L) / 1000.0
+                    val frameScale = minOf(canvas.width, canvas.height).toFloat() / 720f
+                    val textZoom = clipZoomScale(
+                        globalMs - textClip.startTimeMs,
+                        textClip.endTimeMs - textClip.startTimeMs,
+                        textClip.zoomInDurationMs,
+                        textClip.zoomOutDurationMs,
+                        textClip.zoomInMode,
+                        textClip.zoomOutMode
+                    )
+                    val centerX = canvas.width / 2f + textClip.positionX * sx
+                    val centerY = canvas.height / 2f + textClip.positionY * sy
+                    val desiredTextSize = previewTextSize * fontScale *
+                        textClip.scale.coerceIn(0.2f, 6f)
+                    val renderConfig = nativeEntryConfig.copy(
+                        teks = textClip.text,
+                        durasi = clipDurationSeconds,
+                        // Animasi selain masuk sengaja dinonaktifkan pada tahap ini.
+                        keseluruhan = nativeEntryConfig.keseluruhan.copy(preset = "none"),
+                        keluar = nativeEntryConfig.keluar.copy(preset = "none"),
+                        opsional = "none",
+                        gaya = nativeEntryConfig.gaya.copy(
+                            ukuran = (desiredTextSize / frameScale.coerceAtLeast(0.001f))
+                                .coerceIn(1f, 4000f)
+                        ),
+                        typeface = textClip.typeface
+                    )
+                    var entryBitmap = nativeEntryBitmap
+                    if (entryBitmap == null || entryBitmap.width != canvas.width ||
+                        entryBitmap.height != canvas.height || entryBitmap.isRecycled
+                    ) {
+                        entryBitmap?.takeUnless { it.isRecycled }?.recycle()
+                        entryBitmap = Bitmap.createBitmap(
+                            canvas.width.coerceAtLeast(2),
+                            canvas.height.coerceAtLeast(2),
+                            Bitmap.Config.ARGB_8888
+                        )
+                        nativeEntryBitmap = entryBitmap
+                    }
+                    synchronized(CupcakeText) {
+                        CupcakeText.render(entryBitmap, renderConfig, localTimeSeconds)
+                    }
+                    val entryPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        alpha = (textClip.opacity.coerceIn(0f, 1f) * 255f).toInt()
+                    }
+                    canvas.save()
+                    canvas.translate(centerX, centerY)
+                    canvas.rotate(textClip.rotation)
+                    canvas.scale(textZoom, textZoom)
+                    canvas.translate(-centerX, -centerY)
+                    canvas.drawBitmap(entryBitmap, 0f, 0f, entryPaint)
+                    canvas.restore()
+                    return@forEach
+                }
+
                 textPaint.color = visualEffectTextColor(textClip.color, globalMs)
                 textPaint.alpha = (Color.alpha(textClip.color) *
                 textClip.opacity.coerceIn(0f, 1f)).toInt()
