@@ -14069,12 +14069,19 @@ class MainActivity : AppCompatActivity() {
                 jarakBaris=lineSpacing,
                 lengkung=textCurve
             ),
-            bayangan=if (shadowPreviewEnabled) base.bayangan.copy(
+            bayangan=base.bayangan.copy(
                 x=shadowX, y=shadowY, opasitas=shadowOpacity,
                 buram=shadowBlur, warna="#%06X".format(0xFFFFFF and shadowColor),
                 ukuran=shadowSize
-            ) else base.bayangan
+            )
         )
+        // Preview tanpa membuka/mengubah Bayangan harus benar-benar tanpa bayangan,
+        // tetapi config yang disimpan tetap mempertahankan nilai asli.
+        fun previewConfigNow(): CupcakeText.ClipConfig {
+            val config = configNow()
+            return if (shadowPreviewEnabled) config
+            else config.copy(bayangan = config.bayangan.copy(opasitas = 0f))
+        }
         fun updateRangeText() {
             enterPercentLabel.text = "in ${enterPct.toInt()}%"
             leavePercentLabel.text = "${(100f - leavePct).toInt()}% out"
@@ -14666,7 +14673,7 @@ class MainActivity : AppCompatActivity() {
         var ticker: Runnable? = null
         refreshPreview = {
             clip.text=draftText
-            val cfg=configNow()
+            val cfg=previewConfigNow()
             nativeTextConfigs[clip.id]=cfg
             clip.color=fillColor
             clip.gradientEnabled=fillMode!="solid"
