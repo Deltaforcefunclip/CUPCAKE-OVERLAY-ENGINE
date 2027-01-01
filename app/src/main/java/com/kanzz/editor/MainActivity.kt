@@ -13917,7 +13917,7 @@ class MainActivity : AppCompatActivity() {
         var strokeThickness = base.gaya.stroke.tebal.coerceIn(0f, 20f)
         var shadowX = base.bayangan.x.coerceIn(-100f, 100f)
         var shadowY = base.bayangan.y.coerceIn(-100f, 100f)
-        var shadowOpacity = base.bayangan.opasitas.coerceIn(0f, 100f)
+        var shadowOpacity = (if (originalNative == null || base.bayangan.opasitas <= 0f) 100f else base.bayangan.opasitas).coerceIn(0f, 100f)
         var shadowBlur = base.bayangan.buram.coerceIn(0f, 50f)
         var shadowSize = base.bayangan.ukuran.coerceIn(0f, 50f)
         var shadowColor = runCatching { Color.parseColor(base.bayangan.warna) }.getOrDefault(Color.BLACK)
@@ -14409,10 +14409,6 @@ class MainActivity : AppCompatActivity() {
                         thumbTintList = android.content.res.ColorStateList.valueOf(green)
                         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                                if (fromUser) {
-                                    shadowDirty = true
-                                    shadowPreviewEnabled = true
-                                }
                                 val value = control.min + (control.max - control.min) * progress / 1000f
                                 control.update(value)
                                 valueLabel.text = "${control.title}: ${control.format(value)}"
@@ -15067,7 +15063,8 @@ class MainActivity : AppCompatActivity() {
             if (textGlow != null) {
                 view.setShadowLayer(textGlow.first, 0f, 0f, textGlow.second)
             } else {
-                view.setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
+                // Jangan memberi bayangan bawaan pada teks baru.
+                view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             }
             view.alpha = clip?.opacity ?: 1f
             view.typeface = clip?.let { getLibraryTypeface(it.fontName, it.bold) } ?: Typeface.DEFAULT
@@ -15087,7 +15084,9 @@ class MainActivity : AppCompatActivity() {
                             warna = toHex(item.color),
                             warna2 = toHex(item.gradientEndColor),
                             stroke = CupcakeText.StrokeConfig(toHex(item.strokeColor), item.strokeWidth)
-                        )
+                        ),
+                        // Teks baru tidak memiliki bayangan sampai pengguna mengaktifkannya.
+                        bayangan = CupcakeText.BayanganConfig(opasitas = 0f)
                     )
                 }
                 saved.copy(
