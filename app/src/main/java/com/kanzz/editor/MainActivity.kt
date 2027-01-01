@@ -14419,22 +14419,65 @@ class MainActivity : AppCompatActivity() {
                     ShadowControl("Jarak Y", -100f, 100f, { shadowY }, { shadowY = it }, { "%.0f".format(it) })
                 )
                 val colorRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(4), 0) }
-                colorRow.addView(label("Warna bayangan"), LinearLayout.LayoutParams(dp(112), -2))
-                val colorButton = android.widget.Button(this).apply {
-                    text = "Pilih warna"; setTextColor(Color.WHITE)
-                    background = android.graphics.drawable.GradientDrawable().apply { setColor(shadowColor); cornerRadius = dp(7).toFloat() }
-                    setOnClickListener {
-                        val colors = intArrayOf(Color.BLACK, Color.DKGRAY, Color.GRAY, Color.RED, Color.BLUE, Color.GREEN, Color.YELLOW, Color.MAGENTA, Color.CYAN, Color.WHITE)
-                        val names = arrayOf("Hitam", "Abu gelap", "Abu", "Merah", "Biru", "Hijau", "Kuning", "Magenta", "Cyan", "Putih")
-                        android.app.AlertDialog.Builder(this@MainActivity).setTitle("Warna bayangan").setItems(names) { _, which ->
-                            shadowColor = colors[which]
-                            background = android.graphics.drawable.GradientDrawable().apply { setColor(shadowColor); cornerRadius = dp(7).toFloat() }
-                            refreshPreview()
-                        }.show()
+                colorRow.addView(label("Warna"), LinearLayout.LayoutParams(dp(52), -2))
+                val colorPreview = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(shadowColor)
+                        setStroke(dp(1), Color.rgb(105, 105, 105))
+                        cornerRadius = dp(5).toFloat()
                     }
+                    contentDescription = "Pratinjau warna bayangan"
                 }
-                colorRow.addView(colorButton, LinearLayout.LayoutParams(0, dp(30), 1f))
-                colorPanel.addView(colorRow, LinearLayout.LayoutParams(-1, dp(30)))
+                colorRow.addView(colorPreview, LinearLayout.LayoutParams(dp(30), dp(24)).apply {
+                    rightMargin = dp(8)
+                })
+                val spectrumColors = intArrayOf(
+                    Color.BLACK, Color.RED, Color.YELLOW, Color.GREEN,
+                    Color.CYAN, Color.BLUE, Color.MAGENTA, Color.WHITE
+                )
+                fun spectrumColor(progress: Int): Int {
+                    val scaled = progress.coerceIn(0, 1000) / 1000f * (spectrumColors.size - 1)
+                    val index = scaled.toInt().coerceAtMost(spectrumColors.size - 2)
+                    val fraction = scaled - index
+                    val start = spectrumColors[index]
+                    val end = spectrumColors[index + 1]
+                    return Color.rgb(
+                        (Color.red(start) + (Color.red(end) - Color.red(start)) * fraction).toInt(),
+                        (Color.green(start) + (Color.green(end) - Color.green(start)) * fraction).toInt(),
+                        (Color.blue(start) + (Color.blue(end) - Color.blue(start)) * fraction).toInt()
+                    )
+                }
+                val colorSeek = SeekBar(this).apply {
+                    max = 1000
+                    progress = (0..1000).minByOrNull { candidate ->
+                        val candidateColor = spectrumColor(candidate)
+                        val dr = Color.red(candidateColor) - Color.red(shadowColor)
+                        val dg = Color.green(candidateColor) - Color.green(shadowColor)
+                        val db = Color.blue(candidateColor) - Color.blue(shadowColor)
+                        dr * dr + dg * dg + db * db
+                    } ?: 0
+                    progressDrawable = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        spectrumColors
+                    ).apply { cornerRadius = dp(5).toFloat() }
+                    thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                    splitTrack = false
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                            shadowColor = spectrumColor(progress)
+                            colorPreview.background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(shadowColor)
+                                setStroke(dp(1), Color.rgb(105, 105, 105))
+                                cornerRadius = dp(5).toFloat()
+                            }
+                            refreshPreview()
+                        }
+                        override fun onStartTrackingTouch(bar: SeekBar?) {}
+                        override fun onStopTrackingTouch(bar: SeekBar?) {}
+                    })
+                }
+                colorRow.addView(colorSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
+                colorPanel.addView(colorRow, LinearLayout.LayoutParams(-1, dp(34)))
                 shadowControls.forEach { control ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), 0, dp(2), 0) }
                     val valueLabel = label("${control.title}: ${control.format(control.value())}").apply { maxLines = 1 }
