@@ -60,12 +60,12 @@ object CupcakeText {
     )
 
     data class BayanganConfig(
-        val x: Float = 8f,
-        val y: Float = 8f,
-        val opasitas: Float = 0f,
-        val buram: Float = 8f,
+        val x: Float = 10f,
+        val y: Float = 10f,
+        val opasitas: Float = 100f,
+        val buram: Float = 0f,
         val warna: String = "#000000",
-        val ukuran: Float = 0f
+        val ukuran: Float = 5f
     )
 
     data class FaseConfig(
@@ -1626,8 +1626,9 @@ object CupcakeText {
             }
             val bo = num("bo")
             if (bo > 0.0) {
-                val alphaHex = (bo * 2.55).roundToInt().coerceIn(0, 255).toString(16).padStart(2, '0')
-                val shadowColor = parseColor(str("bwarna") + alphaHex)
+                val shadowAlpha = (bo * 2.55).roundToInt().coerceIn(0, 255)
+                val shadowRgb = parseColor(str("bwarna"))
+                val shadowColor = Color.argb(shadowAlpha, Color.red(shadowRgb), Color.green(shadowRgb), Color.blue(shadowRgb))
                 val bx = (num("bx") * K).toFloat()
                 val by = (num("by") * K).toFloat()
                 val bb = max(0f, (num("bb") * K).toFloat())
