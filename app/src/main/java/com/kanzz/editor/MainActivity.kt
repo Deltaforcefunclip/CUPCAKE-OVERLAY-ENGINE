@@ -14561,7 +14561,16 @@ class MainActivity : AppCompatActivity() {
             updateRangeText(); renderCards()
         }
         categories.forEach { name ->
-            val b=button(name,name==category).apply { setOnClickListener { category=name; renderCategory() } }
+            val b=button(name,name==category).apply {
+                setOnClickListener {
+                    category = name
+                    renderCategory()
+                    // Simpan draft semua kategori ke konfigurasi preview sebelum
+                    // panel berpindah. Bayangan yang sedang diedit tetap terlihat
+                    // saat pengguna membuka kategori lain, tanpa harus menekan Terapkan.
+                    refreshPreview()
+                }
+            }
             categoryButtons[name]=b
             categoryRow.addView(b,LinearLayout.LayoutParams(-2,dp(36)).apply { marginEnd=dp(6) })
         }
