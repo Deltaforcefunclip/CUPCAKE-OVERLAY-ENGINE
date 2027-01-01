@@ -13921,6 +13921,11 @@ class MainActivity : AppCompatActivity() {
         var shadowBlur = base.bayangan.buram.coerceIn(0f, 50f)
         var shadowSize = base.bayangan.ukuran.coerceIn(0f, 50f)
         var shadowColor = runCatching { Color.parseColor(base.bayangan.warna) }.getOrDefault(Color.BLACK)
+        // Default bayangan hanya menjadi preview saat kategorinya dibuka.
+        // Setelah pengguna mengubah kontrol, draft bayangan dipertahankan saat pindah kategori.
+        var shadowPreviewEnabled = false
+        var shadowDirty = false
+        var styleApplied = false
         // Lima parameter Spasi mengikuti model dan mesin teks CUPCAKE.
         var textCurve = base.gaya.lengkung.coerceIn(-100f, 100f)
         var textSize = base.gaya.ukuran.coerceIn(40f, 200f)
@@ -14064,11 +14069,11 @@ class MainActivity : AppCompatActivity() {
                 jarakBaris=lineSpacing,
                 lengkung=textCurve
             ),
-            bayangan=base.bayangan.copy(
+            bayangan=if (shadowPreviewEnabled) base.bayangan.copy(
                 x=shadowX, y=shadowY, opasitas=shadowOpacity,
                 buram=shadowBlur, warna="#%06X".format(0xFFFFFF and shadowColor),
                 ukuran=shadowSize
-            )
+            ) else base.bayangan
         )
         fun updateRangeText() {
             enterPercentLabel.text = "in ${enterPct.toInt()}%"
@@ -14397,6 +14402,10 @@ class MainActivity : AppCompatActivity() {
                         thumbTintList = android.content.res.ColorStateList.valueOf(green)
                         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                                if (fromUser) {
+                                    shadowDirty = true
+                                    shadowPreviewEnabled = true
+                                }
                                 val value = control.min + (control.max - control.min) * progress / 1000f
                                 control.update(value)
                                 valueLabel.text = "${control.title}: ${control.format(value)}"
@@ -14465,6 +14474,10 @@ class MainActivity : AppCompatActivity() {
                     splitTrack = false
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                shadowDirty = true
+                                shadowPreviewEnabled = true
+                            }
                             shadowColor = spectrumColor(progress)
                             colorPreview.background = android.graphics.drawable.GradientDrawable().apply {
                                 setColor(shadowColor)
@@ -14563,11 +14576,14 @@ class MainActivity : AppCompatActivity() {
         categories.forEach { name ->
             val b=button(name,name==category).apply {
                 setOnClickListener {
+                    // Default bayangan hanya aktif selama kategori Bayangan dibuka.
+                    // Jika ada perubahan pengguna, draft tetap aktif lintas kategori.
+                    if (category == "Bayangan" && name != "Bayangan" && !shadowDirty) {
+                        shadowPreviewEnabled = false
+                    }
                     category = name
+                    if (name == "Bayangan") shadowPreviewEnabled = true
                     renderCategory()
-                    // Simpan draft semua kategori ke konfigurasi preview sebelum
-                    // panel berpindah. Bayangan yang sedang diedit tetap terlihat
-                    // saat pengguna membuka kategori lain, tanpa harus menekan Terapkan.
                     refreshPreview()
                 }
             }
@@ -14688,6 +14704,18 @@ class MainActivity : AppCompatActivity() {
         dialog.setOnDismissListener {
             ticker?.let { handler.removeCallbacks(it) }
             textStylePreviewTimeSeconds=null
+            if (!styleApplied) {
+                // Tutup/Batal membuang seluruh draft yang belum diterapkan.
+                clip.text = originalText
+                clip.strokeWidth = originalStyle[0] as Float
+                clip.strokeColor = originalStyle[1] as Int
+                clip.gradientEnabled = originalStyle[2] as Boolean
+                clip.gradientStartColor = originalStyle[3] as Int
+                clip.gradientEndColor = originalStyle[4] as Int
+                clip.bold = originalStyle[5] as Boolean
+                if (originalNative == null) nativeTextConfigs.remove(clip.id)
+                else nativeTextConfigs[clip.id] = originalNative
+            }
             updateTextPreview()
         }
         dialog.show()
@@ -14737,6 +14765,7 @@ class MainActivity : AppCompatActivity() {
         }
         apply.setOnClickListener {
             pushUndoSnapshot()
+            styleApplied = true
             clip.text=draftText
             nativeTextConfigs[clip.id]=configNow()
             saveCurrentProject()
