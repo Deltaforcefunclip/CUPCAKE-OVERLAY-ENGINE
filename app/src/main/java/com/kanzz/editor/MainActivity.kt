@@ -3174,7 +3174,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             textSize = 32f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
+            setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             visibility = View.GONE
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
@@ -14507,6 +14507,10 @@ class MainActivity : AppCompatActivity() {
                         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                                 val value = control.min + (control.max - control.min) * progress / 1000f
+                                if (fromUser) {
+                                    shadowDirty = true
+                                    shadowPreviewEnabled = true
+                                }
                                 control.update(value); valueLabel.text = "${control.title}: ${control.format(value)}"
                                 special = "none"; refreshPreview()
                             }
@@ -15136,7 +15140,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     textSize = 32f
-                    setShadowLayer(dp(3).toFloat(), dp(1).toFloat(), dp(2).toFloat(), Color.BLACK)
+                    setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
                     setPadding(dp(18), dp(12), dp(18), dp(12))
                     isClickable = false
                     isFocusable = false
