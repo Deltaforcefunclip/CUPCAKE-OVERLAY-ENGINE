@@ -1640,9 +1640,17 @@ object CupcakeText {
                     val expandCanvas = Canvas(expanded)
                     val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
                     expandCanvas.drawBitmap(shadowBmp, 0f, 0f, maskPaint)
-                    for (step in 0 until 16) {
-                        val angle = 2.0 * Math.PI * step / 16.0
-                        expandCanvas.drawBitmap(shadowBmp, (kotlin.math.cos(angle) * expansion).toFloat(), (kotlin.math.sin(angle) * expansion).toFloat(), maskPaint)
+                    // Delapan arah sudah cukup untuk memperbesar siluet teks
+                    // dengan ukuran kecil-menengah, dengan separuh operasi draw
+                    // dibanding implementasi sebelumnya yang memakai 16 arah.
+                    for (step in 0 until 8) {
+                        val angle = 2.0 * Math.PI * step / 8.0
+                        expandCanvas.drawBitmap(
+                            shadowBmp,
+                            (kotlin.math.cos(angle) * expansion).toFloat(),
+                            (kotlin.math.sin(angle) * expansion).toFloat(),
+                            maskPaint
+                        )
                     }
                     shadowBmp.recycle()
                     shadowBmp = expanded
