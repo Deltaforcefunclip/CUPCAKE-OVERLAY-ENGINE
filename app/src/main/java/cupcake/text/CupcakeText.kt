@@ -64,7 +64,8 @@ object CupcakeText {
         val y: Float = 8f,
         val opasitas: Float = 0f,
         val buram: Float = 8f,
-        val warna: String = "#000000"
+        val warna: String = "#000000",
+        val ukuran: Float = 0f
     )
 
     data class FaseConfig(
@@ -1629,12 +1630,26 @@ object CupcakeText {
                 val shadowColor = parseColor(str("bwarna") + alphaHex)
                 val bx = (num("bx") * K).toFloat()
                 val by = (num("by") * K).toFloat()
-                val bb = max(1f, (num("bb") * K).toFloat())
-                val shadowBmp = bantu.extractAlpha()
+                val bb = max(0f, (num("bb") * K).toFloat())
+                val expansion = max(0f, (num("bsize") * K).toFloat())
+                var shadowBmp = bantu.extractAlpha()
+                // Perbesar siluet tanpa mengubah radius blur.
+                if (expansion > 0.01f) {
+                    val expanded = Bitmap.createBitmap(shadowBmp.width, shadowBmp.height, Bitmap.Config.ALPHA_8)
+                    val expandCanvas = Canvas(expanded)
+                    val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    expandCanvas.drawBitmap(shadowBmp, 0f, 0f, maskPaint)
+                    for (step in 0 until 16) {
+                        val angle = 2.0 * Math.PI * step / 16.0
+                        expandCanvas.drawBitmap(shadowBmp, (kotlin.math.cos(angle) * expansion).toFloat(), (kotlin.math.sin(angle) * expansion).toFloat(), maskPaint)
+                    }
+                    shadowBmp.recycle()
+                    shadowBmp = expanded
+                }
                 val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = shadowColor
                     this.alpha = (drawPaint.alpha * (bo / 100.0)).roundToInt().coerceIn(0, 255)
-                    maskFilter = BlurMaskFilter(bb, BlurMaskFilter.Blur.NORMAL)
+                    if (bb > 0.01f) maskFilter = BlurMaskFilter(bb, BlurMaskFilter.Blur.NORMAL)
                 }
                 outCanvas.drawBitmap(shadowBmp, bx, by, sp)
                 shadowBmp.recycle()
@@ -1692,6 +1707,7 @@ object CupcakeText {
             "by" to b.y,
             "bo" to b.opasitas,
             "bb" to b.buram,
+            "bsize" to b.ukuran,
             "bwarna" to b.warna
         )
 
