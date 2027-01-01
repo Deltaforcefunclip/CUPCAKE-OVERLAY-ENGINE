@@ -17943,11 +17943,10 @@ class MainActivity : AppCompatActivity() {
                 if (globalMs < textClip.startTimeMs ||
                 globalMs >= textClip.endTimeMs) return@forEach
 
-                // Tahap 1 ekspor: hubungkan hanya Animasi Masuk ke renderer
-                // CUPCAKE. Animasi Keseluruhan, Keluar, dan Opsional tetap
-                // memakai jalur lama sampai tahap integrasinya dikerjakan.
+                // Animasi Masuk dan Animasi Keseluruhan memakai renderer
+                // CUPCAKE yang sama agar hasil ekspor mengikuti konfigurasi preview.
                 val nativeEntryConfig = textClip.nativeConfig?.takeIf {
-                    it.masuk.preset != "none"
+                    it.masuk.preset != "none" || it.keseluruhan.preset != "none"
                 }
                 if (nativeEntryConfig != null) {
                     val localTimeSeconds =
@@ -17970,8 +17969,8 @@ class MainActivity : AppCompatActivity() {
                     val renderConfig = nativeEntryConfig.copy(
                         teks = textClip.text,
                         durasi = clipDurationSeconds,
-                        // Animasi selain masuk sengaja dinonaktifkan pada tahap ini.
-                        keseluruhan = nativeEntryConfig.keseluruhan.copy(preset = "none"),
+                        // Animasi keluar dan Opsional tetap memakai jalur lama.
+                        // Konfigurasi Animasi Keseluruhan dipertahankan untuk renderer native.
                         keluar = nativeEntryConfig.keluar.copy(preset = "none"),
                         opsional = "none",
                         gaya = nativeEntryConfig.gaya.copy(
