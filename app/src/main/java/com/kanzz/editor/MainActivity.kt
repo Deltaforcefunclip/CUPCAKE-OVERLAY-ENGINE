@@ -17981,7 +17981,7 @@ class MainActivity : AppCompatActivity() {
                             // menerapkan faktor K. Ekspor harus memakai normalisasi yang sama
                             // agar ketebalan akhir tidak ikut membesar pada resolusi output.
                             stroke = nativeEntryConfig.gaya.stroke.copy(
-                                tebal = nativeEntryConfig.gaya.stroke.tebal /
+                                tebal = nativeEntryConfig.gaya.stroke.tebal * fontScale /
                                     frameScale.coerceAtLeast(0.001f)
                             )
                         ),
