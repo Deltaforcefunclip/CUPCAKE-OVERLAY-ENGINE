@@ -17976,7 +17976,14 @@ class MainActivity : AppCompatActivity() {
                         opsional = "none",
                         gaya = nativeEntryConfig.gaya.copy(
                             ukuran = (desiredTextSize / frameScale.coerceAtLeast(0.001f))
-                                .coerceIn(1f, 4000f)
+                                .coerceIn(1f, 4000f),
+                            // Preview membagi stroke dengan skala kanvas sebelum renderer
+                            // menerapkan faktor K. Ekspor harus memakai normalisasi yang sama
+                            // agar ketebalan akhir tidak ikut membesar pada resolusi output.
+                            stroke = nativeEntryConfig.gaya.stroke.copy(
+                                tebal = nativeEntryConfig.gaya.stroke.tebal /
+                                    frameScale.coerceAtLeast(0.001f)
+                            )
                         ),
                         typeface = textClip.typeface
                     )
