@@ -17948,7 +17948,8 @@ class MainActivity : AppCompatActivity() {
                 val nativeEntryConfig = textClip.nativeConfig?.takeIf {
                     it.masuk.preset != "none" ||
                         it.keseluruhan.preset != "none" ||
-                        it.keluar.preset != "none"
+                        it.keluar.preset != "none" ||
+                        it.bayangan.opasitas > 0f
                 }
                 if (nativeEntryConfig != null) {
                     val localTimeSeconds =
@@ -17984,6 +17985,16 @@ class MainActivity : AppCompatActivity() {
                                 tebal = nativeEntryConfig.gaya.stroke.tebal * fontScale /
                                     frameScale.coerceAtLeast(0.001f)
                             )
+                        ),
+                        bayangan = nativeEntryConfig.bayangan.copy(
+                            x = nativeEntryConfig.bayangan.x * fontScale /
+                                frameScale.coerceAtLeast(0.001f),
+                            y = nativeEntryConfig.bayangan.y * fontScale /
+                                frameScale.coerceAtLeast(0.001f),
+                            buram = nativeEntryConfig.bayangan.buram * fontScale /
+                                frameScale.coerceAtLeast(0.001f),
+                            ukuran = nativeEntryConfig.bayangan.ukuran * fontScale /
+                                frameScale.coerceAtLeast(0.001f)
                         ),
                         typeface = textClip.typeface
                     )
