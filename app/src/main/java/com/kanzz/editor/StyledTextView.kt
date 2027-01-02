@@ -61,7 +61,8 @@ class StyledTextView @JvmOverloads constructor(
                 bayangan = engineConfig.bayangan.copy(
                     x = engineConfig.bayangan.x / scale,
                     y = engineConfig.bayangan.y / scale,
-                    buram = engineConfig.bayangan.buram / scale
+                    buram = engineConfig.bayangan.buram / scale,
+                    ukuran = engineConfig.bayangan.ukuran / scale
                 )
             )
             CupcakeText.render(bitmap, scaledConfig, nativeEngineTimeSeconds)
