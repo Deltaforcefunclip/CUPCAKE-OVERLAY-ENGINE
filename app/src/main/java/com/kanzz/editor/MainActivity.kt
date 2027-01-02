@@ -17972,12 +17972,10 @@ class MainActivity : AppCompatActivity() {
 
                 // Animasi Masuk, Keseluruhan, dan Keluar memakai renderer
                 // CUPCAKE agar hasil ekspor mengikuti konfigurasi preview.
-                val nativeEntryConfig = textClip.nativeConfig?.takeIf {
-                    it.masuk.preset != "none" ||
-                        it.keseluruhan.preset != "none" ||
-                        it.keluar.preset != "none" ||
-                        it.bayangan.opasitas > 0f
-                }
+                // Semua gaya CUPCAKE (termasuk lengkung, preset opsional,
+                // warna/gradient, stroke, dan bayangan) harus memakai renderer
+                // yang sama pada preview dan ekspor, bukan hanya saat animasi aktif.
+                val nativeEntryConfig = textClip.nativeConfig
                 if (nativeEntryConfig != null) {
                     val localTimeSeconds =
                         (globalMs - textClip.startTimeMs).coerceAtLeast(0L) / 1000.0
@@ -17994,14 +17992,18 @@ class MainActivity : AppCompatActivity() {
                     )
                     val centerX = canvas.width / 2f + textClip.positionX * sx
                     val centerY = canvas.height / 2f + textClip.positionY * sy
-                    val desiredTextSize = previewTextSize * fontScale *
+                    // CUPCAKE menormalkan ukuran berdasarkan sisi kanvas terpendek.
+                    // Gunakan rasio sisi terpendek output terhadap preview agar ukuran
+                    // teks konsisten pada 16:9, 3:4, 9:16, dan rasio lainnya.
+                    val previewShortSide = minOf(previewW, previewH).coerceAtLeast(1f)
+                    val outputShortSide = minOf(canvas.width, canvas.height).toFloat()
+                    val nativeTextScale = outputShortSide / previewShortSide
+                    val desiredTextSize = previewTextSize * nativeTextScale *
                         textClip.scale.coerceIn(0.2f, 6f)
                     val renderConfig = nativeEntryConfig.copy(
                         teks = textClip.text,
                         durasi = clipDurationSeconds,
-                        // Animasi Keluar tetap aktif di renderer native.
-                        // Opsional masih memakai jalur lama.
-                        opsional = "none",
+                        // Pertahankan preset opsional yang tampil pada preview.
                         gaya = nativeEntryConfig.gaya.copy(
                             ukuran = (desiredTextSize / frameScale.coerceAtLeast(0.001f))
                                 .coerceIn(1f, 4000f),
@@ -18014,13 +18016,13 @@ class MainActivity : AppCompatActivity() {
                             )
                         ),
                         bayangan = nativeEntryConfig.bayangan.copy(
-                            x = nativeEntryConfig.bayangan.x * fontScale /
+                            x = nativeEntryConfig.bayangan.x * nativeTextScale /
                                 frameScale.coerceAtLeast(0.001f),
-                            y = nativeEntryConfig.bayangan.y * fontScale /
+                            y = nativeEntryConfig.bayangan.y * nativeTextScale /
                                 frameScale.coerceAtLeast(0.001f),
-                            buram = nativeEntryConfig.bayangan.buram * fontScale /
+                            buram = nativeEntryConfig.bayangan.buram * nativeTextScale /
                                 frameScale.coerceAtLeast(0.001f),
-                            ukuran = nativeEntryConfig.bayangan.ukuran * fontScale /
+                            ukuran = nativeEntryConfig.bayangan.ukuran * nativeTextScale /
                                 frameScale.coerceAtLeast(0.001f)
                         ),
                         typeface = textClip.typeface
