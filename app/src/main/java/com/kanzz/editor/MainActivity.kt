@@ -3178,9 +3178,12 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
+        // Native renderer membutuhkan kanvas seluas preview, bukan ukuran teks
+        // hasil ukur TextView. Dengan begitu curve, stroke, dan shadow tidak terpotong
+        // sebelum batas piksel visual dihitung.
         previewFrame.addView(
             previewTextOverlay,
-            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)
+            FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
         )
         textSelectionOverlay = object : View(this) {
             private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -15179,7 +15182,9 @@ class MainActivity : AppCompatActivity() {
                     previewFrameContainer.addView(
                         created,
                         selectionIndex,
-                        FrameLayout.LayoutParams(-2, -2, Gravity.CENTER)
+                        // Samakan kanvas layer tambahan dengan preview utama agar
+                        // efek yang melebar juga ter-render utuh.
+                        FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
                     )
                 }
             }
