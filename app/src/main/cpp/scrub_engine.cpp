@@ -455,7 +455,7 @@ public:
         const int64_t renderStartUs = presentStartUs;
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
-        drawQuad(prog2d, GL_TEXTURE_2D, frame.texId, false);
+        drawQuad(prog2d, GL_TEXTURE_2D, frame.texId, false, true);
         eglSwapBuffers(eglDisplay, eglSurface);
         diagRenderUs += nowUs() - renderStartUs;
         diagLastPresentDurationUs = nowUs() - renderStartUs;
@@ -615,21 +615,43 @@ public:
         return true;
     }
 
-    void drawQuad(GLuint program, GLuint texTarget, GLuint texId, bool flipY = false) {
+    void drawQuad(GLuint program, GLuint texTarget, GLuint texId,
+                  bool flipY = false, bool fitToSurface = false) {
         verifyGlOwner("drawQuad");
-        static const GLfloat vertsNormal[] = {
-            -1.f, -1.f,  0.f, 1.f,
-             1.f, -1.f,  1.f, 1.f,
-            -1.f,  1.f,  0.f, 0.f,
-             1.f,  1.f,  1.f, 0.f
+        // Scrub output must use the same fit-center behavior as PlayerView.
+        // Keep the source texture intact; only shrink the quad inside the output
+        // surface so non-square sources are never stretched to the preview ratio.
+        GLfloat fittedVerts[] = {
+            -1.f, -1.f,  0.f, flipY ? 0.f : 1.f,
+             1.f, -1.f,  1.f, flipY ? 0.f : 1.f,
+            -1.f,  1.f,  0.f, flipY ? 1.f : 0.f,
+             1.f,  1.f,  1.f, flipY ? 1.f : 0.f
         };
-        static const GLfloat vertsFlipY[] = {
-            -1.f, -1.f,  0.f, 0.f,
-             1.f, -1.f,  1.f, 0.f,
-            -1.f,  1.f,  0.f, 1.f,
-             1.f,  1.f,  1.f, 1.f
-        };
-        const GLfloat* verts = flipY ? vertsFlipY : vertsNormal;
+        if (fitToSurface && window && width > 0 && height > 0) {
+            const int surfaceWidth = ANativeWindow_getWidth(window);
+            const int surfaceHeight = ANativeWindow_getHeight(window);
+            if (surfaceWidth > 0 && surfaceHeight > 0) {
+                float sourceWidth = (float)width;
+                float sourceHeight = (float)height;
+                if (((rotationDeg % 360) + 360) % 180 == 90) {
+                    std::swap(sourceWidth, sourceHeight);
+                }
+                const float sourceAspect = sourceWidth / sourceHeight;
+                const float surfaceAspect = (float)surfaceWidth / (float)surfaceHeight;
+                float scaleX = 1.0f;
+                float scaleY = 1.0f;
+                if (sourceAspect > surfaceAspect) {
+                    scaleY = surfaceAspect / sourceAspect;
+                } else {
+                    scaleX = sourceAspect / surfaceAspect;
+                }
+                fittedVerts[0] *= scaleX; fittedVerts[1] *= scaleY;
+                fittedVerts[4] *= scaleX; fittedVerts[5] *= scaleY;
+                fittedVerts[8] *= scaleX; fittedVerts[9] *= scaleY;
+                fittedVerts[12] *= scaleX; fittedVerts[13] *= scaleY;
+            }
+        }
+        const GLfloat* verts = fittedVerts;
         glUseProgram(program);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(texTarget, texId);
@@ -672,7 +694,7 @@ public:
         updateSurfaceTextureMatrix(env);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
-        drawQuad(progOes, GL_TEXTURE_EXTERNAL_OES, oesTexId, true);
+        drawQuad(progOes, GL_TEXTURE_EXTERNAL_OES, oesTexId, true, true);
         eglSwapBuffers(eglDisplay, eglSurface);
     }
 
@@ -729,7 +751,7 @@ public:
         if (bestIdx >= 0 && bestDiff <= thresh) {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glViewport(0, 0, ANativeWindow_getWidth(window), ANativeWindow_getHeight(window));
-            drawQuad(prog2d, GL_TEXTURE_2D, frameCache[bestIdx].texId, false);
+            drawQuad(prog2d, GL_TEXTURE_2D, frameCache[bestIdx].texId, false, true);
             eglSwapBuffers(eglDisplay, eglSurface);
             *outPtsUs = frameCache[bestIdx].ptsUs;
             return true;
