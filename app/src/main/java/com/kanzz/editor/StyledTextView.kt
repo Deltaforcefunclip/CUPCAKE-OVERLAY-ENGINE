@@ -52,7 +52,7 @@ class StyledTextView @JvmOverloads constructor(
         for (y in 0 until bitmap.height) {
             bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
             for (x in row.indices) {
-                if ((row[x] ushr 24) > 8) {
+                if ((row[x] ushr 24) > 0) {
                     if (x < left) left = x
                     if (x > right) right = x
                     if (y < top) top = y
