@@ -652,6 +652,12 @@ public:
             }
         }
         const GLfloat* verts = fittedVerts;
+        if (fitToSurface) {
+            // Clear the letterbox/pillarbox area so it cannot retain pixels
+            // from a previous frame with a different visible image extent.
+            glClearColor(0.f, 0.f, 0.f, 1.f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
         glUseProgram(program);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(texTarget, texId);
