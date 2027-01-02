@@ -1633,34 +1633,28 @@ object CupcakeText {
                 val by = (num("by") * K).toFloat()
                 val bb = max(0f, (num("bb") * K).toFloat())
                 val expansion = max(0f, (num("bsize") * K).toFloat())
-                var shadowBmp = bantu.extractAlpha()
-                // Perbesar siluet tanpa mengubah radius blur.
-                if (expansion > 0.01f) {
-                    val expanded = Bitmap.createBitmap(shadowBmp.width, shadowBmp.height, Bitmap.Config.ALPHA_8)
-                    val expandCanvas = Canvas(expanded)
-                    val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                    expandCanvas.drawBitmap(shadowBmp, 0f, 0f, maskPaint)
-                    // Delapan arah sudah cukup untuk memperbesar siluet teks
-                    // dengan ukuran kecil-menengah, dengan separuh operasi draw
-                    // dibanding implementasi sebelumnya yang memakai 16 arah.
-                    for (step in 0 until 8) {
-                        val angle = 2.0 * Math.PI * step / 8.0
-                        expandCanvas.drawBitmap(
-                            shadowBmp,
-                            (kotlin.math.cos(angle) * expansion).toFloat(),
-                            (kotlin.math.sin(angle) * expansion).toFloat(),
-                            maskPaint
-                        )
-                    }
-                    shadowBmp.recycle()
-                    shadowBmp = expanded
-                }
-                val sp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                val shadowBmp = bantu.extractAlpha()
+                val sp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     color = shadowColor
                     this.alpha = (drawPaint.alpha * (bo / 100.0)).roundToInt().coerceIn(0, 255)
                     if (bb > 0.01f) maskFilter = BlurMaskFilter(bb, BlurMaskFilter.Blur.NORMAL)
                 }
-                outCanvas.drawBitmap(shadowBmp, bx, by, sp)
+                // Ukuran mengubah skala satu siluet bayangan, bukan menyalin
+                // siluet ke banyak arah. Operasi transformasi dilakukan langsung
+                // saat menggambar agar tidak membuat bitmap tambahan setiap frame.
+                val scale = 1f + (2f * expansion / max(1f, size.toFloat()))
+                if (scale > 1.001f) {
+                    val cx = shadowBmp.width / 2f
+                    val cy = shadowBmp.height / 2f
+                    outCanvas.save()
+                    outCanvas.translate(cx, cy)
+                    outCanvas.scale(scale, scale)
+                    outCanvas.translate(-cx, -cy)
+                    outCanvas.drawBitmap(shadowBmp, bx, by, sp)
+                    outCanvas.restore()
+                } else {
+                    outCanvas.drawBitmap(shadowBmp, bx, by, sp)
+                }
                 shadowBmp.recycle()
             }
             outCanvas.drawBitmap(bantu, 0f, 0f, drawPaint)
