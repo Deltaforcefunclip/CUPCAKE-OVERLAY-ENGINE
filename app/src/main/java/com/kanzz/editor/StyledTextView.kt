@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import cupcake.text.CupcakeText
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.widget.TextView
@@ -34,6 +35,40 @@ class StyledTextView @JvmOverloads constructor(
     private var nativeEngineTimeSeconds: Double = 0.0
     private var nativeEngineBitmap: Bitmap? = null
     private val nativeEnginePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val nativeVisualBounds = RectF()
+
+    fun getNativeVisualBounds(out: RectF): Boolean {
+        if (nativeEngineConfig == null || nativeVisualBounds.isEmpty) return false
+        out.set(nativeVisualBounds)
+        return true
+    }
+
+    private fun updateNativeVisualBounds(bitmap: Bitmap) {
+        var left = bitmap.width
+        var top = bitmap.height
+        var right = -1
+        var bottom = -1
+        val row = IntArray(bitmap.width)
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            for (x in row.indices) {
+                if ((row[x] ushr 24) > 8) {
+                    if (x < left) left = x
+                    if (x > right) right = x
+                    if (y < top) top = y
+                    if (y > bottom) bottom = y
+                }
+            }
+        }
+        if (right >= left && bottom >= top) {
+            nativeVisualBounds.set(
+                left.toFloat() - width / 2f,
+                top.toFloat() - height / 2f,
+                right.toFloat() + 1f - width / 2f,
+                bottom.toFloat() + 1f - height / 2f
+            )
+        } else nativeVisualBounds.setEmpty()
+    }
 
     fun setNativeEnginePreview(config: CupcakeText.ClipConfig?, timeSeconds: Double) {
         nativeEngineConfig = config
@@ -66,6 +101,7 @@ class StyledTextView @JvmOverloads constructor(
                 )
             )
             CupcakeText.render(bitmap, scaledConfig, nativeEngineTimeSeconds)
+            updateNativeVisualBounds(bitmap)
             canvas.drawBitmap(bitmap, 0f, 0f, nativeEnginePaint)
             return
         }
