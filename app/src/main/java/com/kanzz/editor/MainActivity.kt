@@ -3194,19 +3194,26 @@ class MainActivity : AppCompatActivity() {
                 if (previewTextOverlay.visibility != View.VISIBLE) return
                 val cx = width / 2f + clip.positionX
                 val cy = height / 2f + clip.positionY
-                val halfW = previewTextOverlay.width * clip.scale / 2f + dp(5).toFloat()
-                val halfH = previewTextOverlay.height * clip.scale / 2f + dp(5).toFloat()
+                val visual = RectF()
+                val hasNativeBounds = previewTextOverlay.getNativeVisualBounds(visual)
+                if (!hasNativeBounds) visual.set(
+                    -previewTextOverlay.width / 2f, -previewTextOverlay.height / 2f,
+                    previewTextOverlay.width / 2f, previewTextOverlay.height / 2f
+                )
+                visual.inset(-dp(5).toFloat(), -dp(5).toFloat())
+                visual.left *= clip.scale; visual.top *= clip.scale
+                visual.right *= clip.scale; visual.bottom *= clip.scale
                 canvas.save()
                 canvas.translate(cx, cy)
                 canvas.rotate(clip.rotation)
-                canvas.drawRect(-halfW, -halfH, halfW, halfH, border)
+                canvas.drawRect(visual, border)
                 val points = arrayOf(
-                    -halfW to -halfH, halfW to -halfH,
-                    -halfW to halfH, halfW to halfH
+                    visual.left to visual.top, visual.right to visual.top,
+                    visual.left to visual.bottom, visual.right to visual.bottom
                 )
                 points.forEach { (x, y) -> canvas.drawCircle(x, y, dp(4).toFloat(), handle) }
-                canvas.drawLine(0f, -halfH, 0f, -halfH - dp(25).toFloat(), guide)
-                canvas.drawCircle(0f, -halfH - dp(25).toFloat(), dp(5).toFloat(), handle)
+                canvas.drawLine(0f, visual.top, 0f, visual.top - dp(25).toFloat(), guide)
+                canvas.drawCircle(0f, visual.top - dp(25).toFloat(), dp(5).toFloat(), handle)
                 canvas.restore()
                 if (abs(clip.positionX) < dp(1)) canvas.drawLine(width / 2f, 0f, width / 2f, height.toFloat(), guide)
                 if (abs(clip.positionY) < dp(1)) canvas.drawLine(0f, height / 2f, width.toFloat(), height / 2f, guide)
@@ -3217,8 +3224,13 @@ class MainActivity : AppCompatActivity() {
                 val clip = textClipManager.find(selectedTextClipId) ?: return@setOnTouchListener false
                 val cx = width / 2f + clip.positionX
                 val cy = height / 2f + clip.positionY
-                val halfW = previewTextOverlay.width * clip.scale / 2f + dp(5).toFloat()
-                val halfH = previewTextOverlay.height * clip.scale / 2f + dp(5).toFloat()
+                val visual = RectF()
+                val hasNativeBounds = previewTextOverlay.getNativeVisualBounds(visual)
+                if (!hasNativeBounds) visual.set(
+                    -previewTextOverlay.width / 2f, -previewTextOverlay.height / 2f,
+                    previewTextOverlay.width / 2f, previewTextOverlay.height / 2f
+                )
+                visual.inset(-dp(5).toFloat(), -dp(5).toFloat())
                 fun local(x: Float, y: Float): Pair<Float, Float> {
                     val dx = x - cx; val dy = y - cy
                     val a = Math.toRadians((-clip.rotation).toDouble())
@@ -3230,10 +3242,20 @@ class MainActivity : AppCompatActivity() {
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         val p = local(event.x, event.y)
-                        val hw = halfW / clip.scale; val hh = halfH / clip.scale
-                        val rotateHit = abs(p.first) < dp(24) && p.second < -hh - dp(10) && p.second > -hh - dp(45)
-                        val scaleHit = abs(p.first) > hw - dp(20) && abs(p.second) > hh - dp(20)
-                        textGestureMode = when { rotateHit -> 3; scaleHit -> 2; abs(p.first) <= hw && abs(p.second) <= hh -> 1; else -> 0 }
+                        val left = visual.left; val right = visual.right
+                        val top = visual.top; val bottom = visual.bottom
+                        val rotateHit = p.first >= -dp(24) && p.first <= dp(24) &&
+                            p.second < top - dp(10) && p.second > top - dp(45)
+                        val scaleHit = (
+                            (abs(p.first - left) < dp(20) || abs(p.first - right) < dp(20)) &&
+                            (abs(p.second - top) < dp(20) || abs(p.second - bottom) < dp(20))
+                        )
+                        textGestureMode = when {
+                            rotateHit -> 3
+                            scaleHit -> 2
+                            p.first >= left && p.first <= right && p.second >= top && p.second <= bottom -> 1
+                            else -> 0
+                        }
                         if (textGestureMode != 0) pushUndoSnapshot()
                         textGestureDownX = event.x; textGestureDownY = event.y
                         textGestureStartX = clip.positionX; textGestureStartY = clip.positionY
