@@ -18040,7 +18040,7 @@ class MainActivity : AppCompatActivity() {
                     textPaint.shader = null
                     textPaint.style = Paint.Style.STROKE
                     textPaint.strokeJoin = Paint.Join.ROUND
-                    textPaint.strokeWidth = textClip.strokeWidth * 2f * resources.displayMetrics.density * fontScale
+                    textPaint.strokeWidth = textClip.strokeWidth * 2f * fontScale
                     textPaint.color = textClip.strokeColor
                     textPaint.alpha = (Color.alpha(textClip.strokeColor) * textClip.opacity.coerceIn(0f, 1f)).toInt()
                     if (textClip.autoCaptionSegment) {
